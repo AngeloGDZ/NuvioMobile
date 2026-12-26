@@ -207,11 +207,13 @@ internal fun TabletStreamsLayout(
                                 )
                             }
 
+                            val languageView = rememberLanguageView(uiState)
                             ProviderFilterRow(
-                                groups = uiState.groups,
-                                selectedFilter = uiState.selectedFilter,
-                                onFilterSelected = { addonId -> StreamsRepository.selectFilter(addonId) },
+                                groups = languageView.groups,
+                                selectedFilter = languageView.selectedFilter,
+                                onFilterSelected = StreamLanguageFilter::select,
                                 onRefresh = onRefresh,
+                                isRefreshing = languageView.isAnyLoading,
                             )
 
                             ActiveScrapersStatusBlock(
@@ -220,7 +222,7 @@ internal fun TabletStreamsLayout(
                             )
 
                             StreamList(
-                                uiState = uiState,
+                                uiState = languageView,
                                 debridEnabled = debridEnabled,
                                 appendInstantServiceToDefaultName = appendInstantServiceToDefaultName,
                                 onStreamSelected = onStreamSelected,

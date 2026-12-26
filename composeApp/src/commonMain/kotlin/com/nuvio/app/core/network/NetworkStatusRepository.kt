@@ -136,7 +136,10 @@ object NetworkStatusRepository {
             return NetworkCondition.NoInternet
         }
 
-        val supabaseReachable = SupabaseEndpointConfig.restEndpointUrls().any { url ->
+        val serverUrls = SupabaseEndpointConfig.restEndpointUrls()
+        if (serverUrls.isEmpty()) return NetworkCondition.Online
+
+        val supabaseReachable = serverUrls.any { url ->
             probeReachable(
                 url = url,
                 headers = mapOf("apikey" to ServerConfigurationRepository.active.value.publishableKey),

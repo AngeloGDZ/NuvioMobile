@@ -21,6 +21,8 @@ import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlin.time.Duration.Companion.seconds
 
+private const val NO_SERVER_URL = "https://sin-servidor.invalid"
+
 object SupabaseProvider {
     private val clientLock = SynchronizedObject()
     private var cachedClient: SupabaseClient? = null
@@ -38,8 +40,10 @@ object SupabaseProvider {
         val userAgent = appUserAgent
         lateinit var client: SupabaseClient
         client = createSupabaseClient(
-            supabaseUrl = configuration.backendUrl,
-            supabaseKey = configuration.publishableKey,
+            // Without a server of its own the app only runs without an account, but the client still
+            // needs a well formed address. ".invalid" never resolves.
+            supabaseUrl = configuration.backendUrl.ifBlank { NO_SERVER_URL },
+            supabaseKey = configuration.publishableKey.ifBlank { "none" },
         ) {
             httpConfig {
                 install(BackendRateLimitPlugin) {
@@ -115,7 +119,7 @@ object SupabaseProvider {
             install(Functions)
             install(Storage)
             install(Realtime) {
-                customUrl = SupabaseEndpointConfig.realtimeUrl(configuration.backendUrl)
+                customUrl = SupabaseEndpointConfig.realtimeUrl(configuration.backendUrl.ifBlank { NO_SERVER_URL })
                 reconnectDelay = 3.seconds
                 websocketFactory = RealtimeSocketFactory { url ->
                     KtorRealtimeWebsocketFactory(client.httpClient.httpClient).create(url)

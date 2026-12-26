@@ -1,0 +1,87 @@
+name: Compilar Butaca
+
+on:
+  push:
+    branches: [butaca]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: butaca
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      VERSION: 1.1.${{ github.run_number }}
+      KEYSTORE_BASE64: ${{ secrets.BUTACA_KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.BUTACA_KEYSTORE_PASSWORD }}
+      # Opcionales: sin ellas la app funciona, pero no se puede conectar ese servicio.
+      TRAKT_CLIENT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
+      TRAKT_CLIENT_SECRET: ${{ secrets.TRAKT_CLIENT_SECRET }}
+      TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Preparar firma y claves
+        id: firma
+        run: |
+          store="$RUNNER_TEMP/butaca.jks"
+          password="$KEYSTORE_PASSWORD"
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$password" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$store"
+            echo "fija=true" >> "$GITHUB_OUTPUT"
+          else
+            password="$(openssl rand -hex 16)"
+            echo "::add-mask::$password"
+            keytool -genkeypair -keystore "$store" -storetype PKCS12 -storepass "$password" \
+              -alias butaca -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Butaca temporal"
+            echo "::warning::Sin los secretos de firma, el APK es de prueba y no podrá actualizarse sin desinstalar."
+            echo "fija=false" >> "$GITHUB_OUTPUT"
+          fi
+          {
+            echo "NUVIO_RELEASE_STORE_FILE=$store"
+            echo "NUVIO_RELEASE_STORE_PASSWORD=$password"
+            echo "NUVIO_RELEASE_KEY_ALIAS=butaca"
+            echo "NUVIO_RELEASE_KEY_PASSWORD=$password"
+            echo "TRAKT_CLIENT_ID=$TRAKT_CLIENT_ID"
+            echo "TRAKT_CLIENT_SECRET=$TRAKT_CLIENT_SECRET"
+            echo "TMDB_API_KEY=$TMDB_API_KEY"
+          } > local.properties
+          sed -i -E "s/^CURRENT_PROJECT_VERSION=.*/CURRENT_PROJECT_VERSION=$((1000 + GITHUB_RUN_NUMBER))/" \
+            iosApp/Configuration/Version.xcconfig
+
+      - name: Compilar
+        run: ./gradlew :androidApp:assembleFullRelease -Pnuvio.app.versionName="$VERSION" --stacktrace
+
+      - name: Reunir APK
+        run: |
+          mkdir apk
+          for abi in arm64-v8a armeabi-v7a; do
+            cp androidApp/build/outputs/apk/full/release/*"$abi"*.apk "apk/Butaca-$VERSION-$abi.apk"
+          done
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Butaca-${{ env.VERSION }}
+          path: apk/*.apk
+          if-no-files-found: error
+
+      # Solo se publica lo firmado con la clave fija: es lo que busca el actualizador de la app.
+      - name: Publicar versión
+        if: steps.firma.outputs.fija == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$VERSION" apk/*.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Butaca $VERSION" --notes "Para la mayoría de los celulares: arm64-v8a." --latest

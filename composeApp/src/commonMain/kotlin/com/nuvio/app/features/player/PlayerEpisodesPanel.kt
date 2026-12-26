@@ -46,7 +46,9 @@ import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.features.details.MetaVideo
 import com.nuvio.app.features.streams.StreamItem
+import com.nuvio.app.features.streams.StreamLanguageFilter
 import com.nuvio.app.features.streams.StreamsUiState
+import com.nuvio.app.features.streams.rememberLanguageView
 import com.nuvio.app.features.watchprogress.WatchProgressEntry
 import com.nuvio.app.features.watchprogress.buildPlaybackVideoId
 import com.nuvio.app.features.watching.application.WatchingState
@@ -479,16 +481,17 @@ private fun EpisodeStreamsPanelContent(
 
         Spacer(Modifier.height(16.dp))
 
+        val languageView = rememberLanguageView(streamsUiState)
         PlayerProviderFilterRow(
-            streamsUiState = streamsUiState,
-            onFilterSelected = onFilterSelected,
+            streamsUiState = languageView,
+            onFilterSelected = StreamLanguageFilter::select,
             onRefresh = onReload,
         )
 
         Spacer(Modifier.height(16.dp))
 
         PlayerStreamList(
-            streamsUiState = streamsUiState,
+            streamsUiState = languageView,
             onStreamSelected = { stream -> onStreamSelected(stream, episode) },
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(top = 4.dp, bottom = 8.dp),

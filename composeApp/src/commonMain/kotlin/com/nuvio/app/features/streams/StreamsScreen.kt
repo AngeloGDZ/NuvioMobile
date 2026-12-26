@@ -465,14 +465,16 @@ private fun MobileStreamsLayout(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                     )
                 }
+                val languageView = rememberLanguageView(uiState)
                 ProviderFilterRow(
-                    groups = uiState.groups,
-                    selectedFilter = uiState.selectedFilter,
-                    onFilterSelected = { addonId -> StreamsRepository.selectFilter(addonId) },
+                    groups = languageView.groups,
+                    selectedFilter = languageView.selectedFilter,
+                    onFilterSelected = StreamLanguageFilter::select,
                     onRefresh = onRefresh,
+                    isRefreshing = languageView.isAnyLoading,
                 )
                 StreamList(
-                    uiState = uiState,
+                    uiState = languageView,
                     debridEnabled = debridEnabled,
                     appendInstantServiceToDefaultName = appendInstantServiceToDefaultName,
                     onStreamSelected = onStreamSelected,
@@ -698,10 +700,9 @@ internal fun StreamList(
     resumeProgressFraction: Float?,
     modifier: Modifier = Modifier,
 ) {
-    val filteredGroups = uiState.filteredGroups
-    val hasGroups = filteredGroups.isNotEmpty()
+    val filteredGroups = remember(uiState) { uiState.languageSections() }
     val hasAnyStreams = filteredGroups.any { it.streams.isNotEmpty() }
-    val anyLoading = filteredGroups.any { it.isLoading }
+    val anyLoading = uiState.isAnyLoading || filteredGroups.any { it.isLoading }
     val torrentNotSupportedText = stringResource(Res.string.streams_torrent_not_supported)
     val fetchingText = stringResource(Res.string.streams_fetching)
     val findingStreamsText = stringResource(Res.string.streams_finding_streams)
@@ -756,7 +757,7 @@ internal fun StreamList(
             }
         }
         when {
-            hasGroups && anyLoading && !hasAnyStreams -> {
+            anyLoading && !hasAnyStreams -> {
                 item {
                     LoadingStateBlock(findingStreamsText = findingStreamsText)
                 }
@@ -829,63 +830,49 @@ private fun LazyListScope.streamSection(
         }
     }
 
-    val streamsBySource = group.streams.groupBy { stream ->
-        stream.sourceName?.takeIf { it.isNotBlank() } ?: stream.addonName
-    }
-    val sortedSources = streamsBySource.keys.sortedBy { it.lowercase() }
-    val showSourceHeaders = sortedSources.size > 1
-
-    sortedSources.forEachIndexed { sourceIndex, sourceName ->
-        val sourceStreams = streamsBySource[sourceName].orEmpty()
-        if (showSourceHeaders) {
-            item(key = "source_${sectionKey}_$sourceIndex") {
-                StreamSourceHeader(sourceName = sourceName)
-            }
-        }
-
-        itemsIndexed(
-            items = sourceStreams,
-            key = { index, stream ->
-                streamCardRenderKey(
-                    sectionKey = sectionKey,
-                    sourceIndex = sourceIndex,
-                    itemIndex = index,
-                    stream = stream,
-                )
-            },
-        ) { _, stream ->
-            val isSelectable = stream.isSelectableForPlayback(debridEnabled)
-            val isUnsupportedTorrentStream =
-                stream.needsLocalDebridResolve &&
-                    !AppFeaturePolicy.p2pEnabled &&
-                    !(debridEnabled && stream.isAddonDebridCandidate)
-            StreamCard(
+    // Already in order of quality, so it is not split by the plugin each stream came from.
+    itemsIndexed(
+        items = group.streams,
+        key = { index, stream ->
+            streamCardRenderKey(
+                sectionKey = sectionKey,
+                sourceIndex = 0,
+                itemIndex = index,
                 stream = stream,
-                enabled = isSelectable || isUnsupportedTorrentStream,
-                appendInstantServiceToDefaultName = appendInstantServiceToDefaultName,
-                showFileSizeBadges = showFileSizeBadges,
-                showAddonLogo = showAddonLogo,
-                badgePlacement = badgePlacement,
-                onClick = {
-                    if (isSelectable) {
-                        onStreamSelected(stream, resumePositionMs, resumeProgressFraction)
-                    } else if (isUnsupportedTorrentStream) {
-                        NuvioToastController.show(torrentNotSupportedText)
-                    }
-                },
-                onLongClick = {
-                    if (
-                        stream.playableDirectUrl != null ||
-                        stream.shouldOpenExternally ||
-                        stream.isAddonDebridCandidate ||
-                        stream.needsServerPreparation
-                    ) {
-                        onStreamLongPress(stream)
-                    }
-                },
             )
-            Spacer(modifier = Modifier.height(10.dp))
-        }
+        },
+    ) { _, stream ->
+        val isSelectable = stream.isSelectableForPlayback(debridEnabled)
+        val isUnsupportedTorrentStream =
+            stream.needsLocalDebridResolve &&
+                !AppFeaturePolicy.p2pEnabled &&
+                !(debridEnabled && stream.isAddonDebridCandidate)
+        StreamCard(
+            stream = stream,
+            enabled = isSelectable || isUnsupportedTorrentStream,
+            appendInstantServiceToDefaultName = appendInstantServiceToDefaultName,
+            showFileSizeBadges = showFileSizeBadges,
+            showAddonLogo = showAddonLogo,
+            badgePlacement = badgePlacement,
+            onClick = {
+                if (isSelectable) {
+                    onStreamSelected(stream, resumePositionMs, resumeProgressFraction)
+                } else if (isUnsupportedTorrentStream) {
+                    NuvioToastController.show(torrentNotSupportedText)
+                }
+            },
+            onLongClick = {
+                if (
+                    stream.playableDirectUrl != null ||
+                    stream.shouldOpenExternally ||
+                    stream.isAddonDebridCandidate ||
+                    stream.needsServerPreparation
+                ) {
+                    onStreamLongPress(stream)
+                }
+            },
+        )
+        Spacer(modifier = Modifier.height(10.dp))
     }
 }
 
@@ -948,23 +935,6 @@ private fun StreamSectionHeader(
             )
         }
     }
-}
-
-@Composable
-private fun StreamSourceHeader(
-    sourceName: String,
-    modifier: Modifier = Modifier,
-) {
-    Text(
-        text = sourceName,
-        modifier = modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-        style = MaterialTheme.typography.labelLarge.copy(
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.2.sp,
-        ),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

@@ -13,7 +13,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.features.streams.StreamItem
+import com.nuvio.app.features.streams.StreamLanguageFilter
 import com.nuvio.app.features.streams.StreamsUiState
+import com.nuvio.app.features.streams.rememberLanguageView
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.action_close
 import nuvio.composeapp.generated.resources.compose_player_episode_code_full
@@ -80,16 +82,17 @@ fun PlayerSourcesPanel(
 
             Spacer(Modifier.height(16.dp))
 
+            val languageView = rememberLanguageView(streamsUiState)
             PlayerProviderFilterRow(
-                streamsUiState = streamsUiState,
-                onFilterSelected = onFilterSelected,
+                streamsUiState = languageView,
+                onFilterSelected = StreamLanguageFilter::select,
                 onRefresh = onReload,
             )
 
             Spacer(Modifier.height(16.dp))
 
             PlayerStreamList(
-                streamsUiState = streamsUiState,
+                streamsUiState = languageView,
                 onStreamSelected = onStreamSelected,
                 modifier = Modifier.weight(1f),
                 currentStream = currentStream,

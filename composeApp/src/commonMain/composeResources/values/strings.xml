@@ -2704,4 +2704,25 @@
     <string name="stream_language_subtitled">Spanish subtitles</string>
     <string name="stream_language_other">Other languages</string>
     <string name="stream_language_unknown">Unidentified</string>
+    <string name="live_tv_nav">Live</string>
+    <string name="live_tv_title">Live TV</string>
+    <string name="live_tv_national">Chile</string>
+    <string name="live_tv_all">All</string>
+    <string name="live_tv_favorites">Favorites</string>
+    <string name="live_tv_favorite">Toggle favorite</string>
+    <string name="live_tv_search">Search channels</string>
+    <string name="live_tv_refresh">Refresh</string>
+    <string name="live_tv_sources">Playlists and add-ons</string>
+    <string name="live_tv_playlists">M3U playlists</string>
+    <string name="live_tv_playlist_name">Name (optional)</string>
+    <string name="live_tv_playlist_url">Playlist link</string>
+    <string name="live_tv_add">Add playlist</string>
+    <string name="live_tv_remove">Remove</string>
+    <string name="live_tv_close">Close</string>
+    <string name="live_tv_addon_channels">Add-on channels</string>
+    <string name="live_tv_no_addons">No installed add-on offers live channels.</string>
+    <string name="live_tv_empty">No channels here.</string>
+    <string name="live_tv_not_on_air">This channel is not on air right now.</string>
+    <string name="live_tv_opening_website">No signal in the app. Opening the channel website.</string>
+    <string name="live_tv_source_failed">Could not load: %1$s</string>
 </resources>

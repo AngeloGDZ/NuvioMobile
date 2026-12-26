@@ -1,0 +1,248 @@
+package com.nuvio.app.features.livetv
+
+import co.touchlab.kermit.Logger
+import com.nuvio.app.features.addons.AddonRepository
+import com.nuvio.app.features.addons.ManagedAddon
+import com.nuvio.app.features.addons.buildAddonResourceUrl
+import com.nuvio.app.features.addons.httpGetTextWithHeaders
+import com.nuvio.app.features.streams.StreamItem
+import com.nuvio.app.features.streams.StreamLinkCacheStorage
+import com.nuvio.app.features.streams.StreamParser
+import com.nuvio.app.features.streams.YouTubeStreamResolver
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+data class LiveTvUiState(
+    val nationalGroup: String = "",
+    val channels: List<LiveChannel> = emptyList(),
+    val catalogs: List<LiveAddonCatalog> = emptyList(),
+    val playlists: List<LivePlaylist> = emptyList(),
+    val favorites: Set<String> = emptySet(),
+    val hiddenCatalogs: Set<String> = emptySet(),
+    val isLoading: Boolean = false,
+    /** Names of the playlists and catalogs that could not be read. */
+    val failedSources: List<String> = emptyList(),
+)
+
+object LiveTvRepository {
+    private const val STORAGE_KEY = "live_tv_settings"
+    private const val SOURCE_TIMEOUT_MS = 12_000L
+    // Finding a broadcast on YouTube takes several requests in a row.
+    private const val OPEN_TIMEOUT_MS = 35_000L
+    private const val MAX_CATALOG_PAGES = 10
+    private val log = Logger.withTag("LiveTv")
+    private val json = Json { ignoreUnknownKeys = true }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val pageHeaders = mapOf(
+        "Accept" to "text/html,application/xhtml+xml",
+        "Accept-Language" to "es-CL,es;q=0.9",
+        "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+            "(KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+        // Without it, some regions get the cookie notice instead of the page.
+        "Cookie" to "SOCS=CAI",
+    )
+
+    private val _uiState = MutableStateFlow(LiveTvUiState())
+    val uiState: StateFlow<LiveTvUiState> = _uiState.asStateFlow()
+
+    private var settings = LiveTvSettings()
+    private var loadJob: Job? = null
+
+    /** Loads the active profile's sources. Called again whenever the installed add-ons change. */
+    fun load(nationalGroup: String, addons: List<ManagedAddon>) {
+        settings = StreamLinkCacheStorage.loadEntry(STORAGE_KEY)
+            ?.let { stored -> runCatching { json.decodeFromString<LiveTvSettings>(stored) }.getOrNull() }
+            ?: LiveTvSettings()
+        _uiState.update { it.copy(nationalGroup = nationalGroup, catalogs = addons.liveCatalogs()) }
+        refresh()
+    }
+
+    fun refresh() {
+        loadJob?.cancel()
+        val current = settings
+        val catalogs = _uiState.value.catalogs
+        val national = nationalChannels(_uiState.value.nationalGroup)
+        _uiState.update {
+            it.copy(
+                channels = it.channels.ifEmpty { national },
+                playlists = current.playlists,
+                favorites = current.favorites.toSet(),
+                hiddenCatalogs = current.hiddenCatalogs.toSet(),
+                isLoading = true,
+                failedSources = emptyList(),
+            )
+        }
+        loadJob = scope.launch {
+            val results = coroutineScope {
+                val fromPlaylists = current.playlists.map { playlist ->
+                    async { playlist.name to attempt { parseM3u(get(playlist.url), playlist.name) } }
+                }
+                val fromAddons = catalogs.filter { it.key !in current.hiddenCatalogs }.map { catalog ->
+                    async { catalog.name to attempt { loadCatalog(catalog) } }
+                }
+                (fromPlaylists + fromAddons).awaitAll()
+            }
+            _uiState.update {
+                it.copy(
+                    channels = (national + results.flatMap { (_, channels) -> channels.orEmpty() }).distinctBy(LiveChannel::id),
+                    isLoading = false,
+                    failedSources = results.filter { (_, channels) -> channels.isNullOrEmpty() }.map { it.first },
+                )
+            }
+        }
+    }
+
+    fun addPlaylist(name: String, url: String) {
+        val address = url.trim()
+        if (settings.playlists.any { it.url == address }) return
+        val label = name.trim().ifBlank { address.substringAfter("://").substringBefore('/') }
+        save(settings.copy(playlists = settings.playlists + LivePlaylist(label, address)))
+        refresh()
+    }
+
+    fun removePlaylist(playlist: LivePlaylist) {
+        save(settings.copy(playlists = settings.playlists - playlist))
+        refresh()
+    }
+
+    fun setCatalogVisible(catalog: LiveAddonCatalog, visible: Boolean) {
+        val hidden = settings.hiddenCatalogs - catalog.key
+        save(settings.copy(hiddenCatalogs = if (visible) hidden else hidden + catalog.key))
+        refresh()
+    }
+
+    fun toggleFavorite(channel: LiveChannel) {
+        val favorites = settings.favorites
+        save(settings.copy(favorites = if (channel.id in favorites) favorites - channel.id else favorites + channel.id))
+        _uiState.update { it.copy(favorites = settings.favorites.toSet()) }
+    }
+
+    /** The first source of [channel] that is on air, or null when none answers. */
+    suspend fun resolve(channel: LiveChannel): LiveStream? = withContext(Dispatchers.Default) {
+        channel.sources.firstNotNullOfOrNull { source ->
+            attempt(if (source is LiveSource.Direct) SOURCE_TIMEOUT_MS else OPEN_TIMEOUT_MS) {
+                when (source) {
+                    is LiveSource.Direct -> resolveDirect(source, isOnlySource = channel.sources.size == 1)
+                    is LiveSource.YouTube -> resolveYouTube(source.url)
+                    is LiveSource.Addon -> resolveAddon(source)
+                }
+            }
+        }
+    }
+
+    private suspend fun resolveDirect(source: LiveSource.Direct, isOnlySource: Boolean): LiveStream? {
+        val stream = LiveStream(source.url, source.headers)
+        // With nothing to fall back to, the player finds out by itself, and it opens formats that are
+        // not a text playlist.
+        if (isOnlySource || !source.url.substringBefore('?').endsWith(".m3u8", ignoreCase = true)) return stream
+        return stream.takeIf { get(source.url, source.headers).trimStart('\uFEFF', ' ', '\n').startsWith("#EXTM3U") }
+    }
+
+    private suspend fun resolveYouTube(url: String): LiveStream? {
+        val livePage = youTubeLivePage(url)
+        val videoId = if (livePage == null) youTubeVideoId(url) else parseLiveVideoId(get(livePage, pageHeaders))
+        return videoId?.let { resolveVideo(it) }
+    }
+
+    private suspend fun resolveVideo(videoId: String): LiveStream? =
+        YouTubeStreamResolver.Default
+            .resolve(StreamItem(ytId = videoId, addonName = "YouTube", addonId = "youtube"))
+            ?.url?.let { LiveStream(it) }
+
+    private suspend fun resolveAddon(source: LiveSource.Addon): LiveStream? {
+        val payload = get(buildAddonResourceUrl(source.manifestUrl, "stream", source.type, source.channelId))
+        return StreamParser.parse(payload, addonName = source.addonName, addonId = source.addonId)
+            .firstNotNullOfOrNull { stream -> stream.toLiveStream() }
+    }
+
+    private suspend fun StreamItem.toLiveStream(): LiveStream? {
+        url?.takeIf { it.startsWith("http", ignoreCase = true) }?.let { address ->
+            return if (isYouTubeUrl(address)) {
+                resolveYouTube(address)
+            } else {
+                LiveStream(address, behaviorHints.proxyHeaders?.request.orEmpty())
+            }
+        }
+        return ytId?.let { resolveVideo(it) }
+    }
+
+    private suspend fun loadCatalog(catalog: LiveAddonCatalog): List<LiveChannel> {
+        val channels = LinkedHashMap<String, LiveChannel>()
+        for (page in 0 until MAX_CATALOG_PAGES) {
+            val url = buildAddonResourceUrl(
+                manifestUrl = catalog.manifestUrl,
+                resource = "catalog",
+                type = catalog.type,
+                id = catalog.catalogId,
+                extraPathSegment = if (page == 0) null else "skip=${channels.size}",
+            )
+            val before = channels.size
+            parseAddonChannels(get(url), catalog).forEach { channels[it.id] = it }
+            if (!catalog.supportsPaging || channels.size == before) break
+        }
+        return channels.values.toList()
+    }
+
+    private suspend fun get(url: String, headers: Map<String, String> = emptyMap()): String =
+        httpGetTextWithHeaders(url, mapOf("Accept" to "*/*") + headers)
+
+    /** Null when [block] fails or takes too long, so one broken source never hides the others. */
+    private suspend fun <T : Any> attempt(
+        timeoutMs: Long = SOURCE_TIMEOUT_MS,
+        block: suspend () -> T?,
+    ): T? = try {
+        withTimeoutOrNull(timeoutMs) { block() }
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Throwable) {
+        log.w { "Live TV source failed: ${error::class.simpleName}" }
+        null
+    }
+
+    private fun save(value: LiveTvSettings) {
+        settings = value
+        StreamLinkCacheStorage.saveEntry(STORAGE_KEY, json.encodeToString(value))
+    }
+
+    fun ensureAddonsLoaded() = AddonRepository.initialize()
+}
+
+private val liveCatalogTypes = setOf("tv", "channel")
+
+internal fun List<ManagedAddon>.liveCatalogs(): List<LiveAddonCatalog> =
+    filter { it.isActive }.flatMap { addon ->
+        val manifest = addon.manifest ?: return@flatMap emptyList()
+        manifest.catalogs
+            .filter { catalog ->
+                catalog.type.lowercase() in liveCatalogTypes &&
+                    // A catalog that needs a search or a genre has nothing to list by itself.
+                    catalog.extra.none { it.isRequired } && catalog.extraRequired.isEmpty()
+            }
+            .map { catalog ->
+                LiveAddonCatalog(
+                    key = "${manifest.id}:${catalog.type}:${catalog.id}",
+                    manifestUrl = addon.manifestUrl,
+                    addonId = manifest.id,
+                    addonName = addon.displayTitle,
+                    type = catalog.type,
+                    catalogId = catalog.id,
+                    name = catalog.name,
+                    supportsPaging = catalog.extra.any { it.name == "skip" },
+                )
+            }
+    }

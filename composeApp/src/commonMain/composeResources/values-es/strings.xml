@@ -2557,4 +2557,25 @@
     <string name="stream_language_subtitled">Subtitulado</string>
     <string name="stream_language_other">Otros idiomas</string>
     <string name="stream_language_unknown">Sin identificar</string>
+    <string name="live_tv_nav">En vivo</string>
+    <string name="live_tv_title">TV en vivo</string>
+    <string name="live_tv_national">Nacionales</string>
+    <string name="live_tv_all">Todos</string>
+    <string name="live_tv_favorites">Favoritos</string>
+    <string name="live_tv_favorite">Marcar como favorito</string>
+    <string name="live_tv_search">Buscar canal</string>
+    <string name="live_tv_refresh">Actualizar</string>
+    <string name="live_tv_sources">Listas y addons</string>
+    <string name="live_tv_playlists">Listas M3U</string>
+    <string name="live_tv_playlist_name">Nombre (opcional)</string>
+    <string name="live_tv_playlist_url">Enlace de la lista</string>
+    <string name="live_tv_add">Agregar lista</string>
+    <string name="live_tv_remove">Quitar</string>
+    <string name="live_tv_close">Cerrar</string>
+    <string name="live_tv_addon_channels">Canales de addons</string>
+    <string name="live_tv_no_addons">Ningún addon instalado ofrece canales en vivo.</string>
+    <string name="live_tv_empty">No hay canales aquí.</string>
+    <string name="live_tv_not_on_air">Este canal no está transmitiendo ahora.</string>
+    <string name="live_tv_opening_website">Sin señal en la app. Abriendo el sitio del canal.</string>
+    <string name="live_tv_source_failed">No se pudo cargar: %1$s</string>
 </resources>

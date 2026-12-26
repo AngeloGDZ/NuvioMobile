@@ -10,6 +10,8 @@ oficial ni está afiliada a ella. Mantiene la licencia GPL-3.0 y el crédito a s
 - El último idioma elegido queda recordado.
 - Se puede entrar con una cuenta de Nuvio, mediante su [API pública](https://nuvio.tv/docs/server-api), o usar
   la app sin cuenta. La dirección y la clave pública están en `.github/workflows/butaca.yml`.
+- Pestaña "En vivo": canales nacionales desde sus transmisiones oficiales, listas M3U y catálogos de
+  addons de tipo `tv` o `channel`. Los canales están en `features/livetv/NationalChannels.kt`.
 - Nombre, ícono, animación de inicio e identificador propios (`com.angelogdz.butaca`).
 - Las actualizaciones se buscan en este repositorio.
 

@@ -4,6 +4,7 @@ import co.touchlab.kermit.Logger
 import com.nuvio.app.core.auth.AuthRepository
 import com.nuvio.app.core.auth.AuthState
 import com.nuvio.app.core.tracking.ensureTrackingProvidersRegistered
+import com.nuvio.app.features.livetv.LIVE_TV_CONTENT_TYPE
 import com.nuvio.app.features.addons.AddonManifest
 import com.nuvio.app.features.addons.AddonRepository
 import com.nuvio.app.features.addons.AddonsUiState
@@ -1367,6 +1368,8 @@ object WatchProgressRepository {
         syncRemote: Boolean,
         contentEndPercent: Double? = null,
     ) {
+        // A live channel has no end to resume or complete.
+        if (session.parentMetaType == LIVE_TV_CONTENT_TYPE) return
         val targetProfileId = session.profileId
         val positionMs = snapshot.positionMs.coerceAtLeast(0L)
         val durationMs = snapshot.durationMs.coerceAtLeast(0L)

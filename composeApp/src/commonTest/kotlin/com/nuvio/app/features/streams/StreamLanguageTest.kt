@@ -45,6 +45,43 @@ class StreamLanguageTest {
     }
 
     @Test
+    fun readsTheListsOfAioStreams() {
+        // English audio, Latino only in the subtitles.
+        assertEquals(
+            setOf(StreamLanguage.ENGLISH, StreamLanguage.SUBTITLED),
+            languages(
+                "[TB⚡] Comet | TB 1080p\n🎥 BluRay REMUX 🎞️ VC-1 🏷️ GRP\n🎧 TrueHD | DD 🔊 5.1\n" +
+                    "🌎 English📝 Latino | English | German\n📁\nMovie.2003.BluRay.1080p.TrueHD.5.1.VC-1.REMUX-GRP.mkv",
+            ),
+        )
+        // Tagged Latino by the addon, but the file only says Spanish.
+        assertEquals(
+            setOf(StreamLanguage.SPANISH, StreamLanguage.ENGLISH),
+            languages(
+                "[TB⚡] Peerflix TB 1080p\n🌎 Latino | English | Spanish\n" +
+                    "📁 Movie.(2003).(Spanish.English.Subs).BDRip.1080p.x264-AC3.mkv",
+            ),
+        )
+        // Tagged Spanish by the addon, but the file says Latino.
+        assertEquals(
+            setOf(StreamLanguage.LATINO, StreamLanguage.ENGLISH),
+            languages(
+                "[TB⚡] Meteor 1080p\n🌎 Spanish | English📝 Spanish | English\n" +
+                    "📁 Movie (2003) WEB-DL 1080p/\nMovie.2003.WEB-DL.1080p-Dual-Lat.mkv",
+            ),
+        )
+        // Nothing in the file name contradicts the tag, so it stays.
+        assertEquals(
+            setOf(StreamLanguage.LATINO, StreamLanguage.ENGLISH),
+            languages("🌎 Latino | English\n📁 Movie.2003.1080p.WEB-DL.mkv"),
+        )
+        assertEquals(
+            setOf(StreamLanguage.SPANISH),
+            detectStreamLanguages("🌎 Latino | Spanish", releaseNames = listOf("Movie.2003.Spanish.1080p.mkv")),
+        )
+    }
+
+    @Test
     fun ordinaryWordsAreNotLanguages() {
         assertEquals(setOf(StreamLanguage.UNKNOWN), languages("The.Platform.2019.1080p"))
         assertEquals(setOf(StreamLanguage.UNKNOWN), languages("Castle.S01E01.720p"))

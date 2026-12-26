@@ -58,12 +58,15 @@ private val otherLanguage = word(
         "russian|rus|hindi|tamil|telugu|japanese|jpn|korean|kor|chinese|mandarin|polish|turkish|arabic|ukrainian|dutch|czech|hungarian",
 )
 
-private val mexicoFlags = listOf("🇲🇽", "🇦🇷", "🇨🇱", "🇨🇴", "🇵🇪")
+private val latinAmericanFlags = listOf("🇲🇽", "🇦🇷", "🇨🇱", "🇨🇴", "🇵🇪")
 private val englishFlags = listOf("🇬🇧", "🇺🇸")
 private val otherFlags = listOf(
     "🇫🇷", "🇩🇪", "🇮🇹", "🇧🇷", "🇵🇹", "🇷🇺", "🇮🇳", "🇯🇵", "🇰🇷", "🇨🇳", "🇵🇱", "🇹🇷", "🇸🇦", "🇺🇦", "🇳🇱", "🇨🇿", "🇭🇺",
 )
 private const val SPAIN_FLAG = "🇪🇸"
+
+private const val FILE_ICON = "📁"
+private val subtitleTrackList = Regex("(?:📝|💬)[^\\n]*")
 
 private val resolution4k = word("2160p?|4k|uhd")
 private val resolution1440 = word("1440p?|2k|qhd")
@@ -96,7 +99,11 @@ internal fun StreamItem.streamTraits(): StreamTraits {
         clientResolve?.torrentName,
     ).joinToString("\n")
     return StreamTraits(
-        languages = detectStreamLanguages(text, parsed?.languages.orEmpty()),
+        languages = detectStreamLanguages(
+            text = text,
+            declared = parsed?.languages.orEmpty(),
+            releaseNames = listOfNotNull(behaviorHints.filename, clientResolve?.filename, clientResolve?.torrentName),
+        ),
         resolution = parsed?.resolution?.let(::detectResolution)?.takeIf { it > 0 } ?: detectResolution(text),
         sourceRank = detectSourceRank(listOfNotNull(parsed?.quality, text).joinToString("\n")),
         sizeBytes = behaviorHints.videoSize?.takeIf { it > 0 }
@@ -109,33 +116,58 @@ internal fun StreamItem.streamTraits(): StreamTraits {
 }
 
 /**
- * Release names are the only source for this in most addons, so anything unclear stays
+ * Most addons only repeat what the release name says, so anything unclear stays
  * [StreamLanguage.UNKNOWN] instead of being guessed. A dual release belongs to every
  * language it names.
+ *
+ * [releaseNames] are the file and torrent names, when the addon sends them apart from [text].
  */
-internal fun detectStreamLanguages(text: String, declared: List<String> = emptyList()): Set<StreamLanguage> {
-    // "SUBS LATINO" says nothing about the audio, so those mentions go before looking for it.
-    val audioText = text
-        .replace(subtitleMention, " ")
-        .replace(leadingSubtitleMention, " ")
-        .replace(bareSubtitleMention, " ") + "\n" + declared.joinToString("\n") { it.toLanguageName() }
+internal fun detectStreamLanguages(
+    text: String,
+    declared: List<String> = emptyList(),
+    releaseNames: List<String> = emptyList(),
+): Set<StreamLanguage> {
+    // AIOStreams lists audio after one icon and subtitles after another, on the same line.
+    val subtitleTracks = subtitleTrackList.findAll(text).joinToString("\n") { it.value }
+    val audioText = (text.replace(subtitleTrackList, "\n") + "\n" + declared.joinToString("\n") { it.toLanguageName() })
+        .withoutSubtitleMentions()
+    val releaseText = (releaseNames + text.substringAfter(FILE_ICON, "")).joinToString("\n").withoutSubtitleMentions()
+
     val found = linkedSetOf<StreamLanguage>()
-    if (latino.containsMatchIn(audioText) || mexicoFlags.any { it in audioText }) found += StreamLanguage.LATINO
-    if (castellano.containsMatchIn(audioText)) found += StreamLanguage.CASTELLANO
-    if (
-        StreamLanguage.LATINO !in found && StreamLanguage.CASTELLANO !in found &&
-        (spanish.containsMatchIn(audioText) || SPAIN_FLAG in audioText)
-    ) {
-        found += StreamLanguage.SPANISH
-    }
+    found += spanishVariants(audioText, releaseText)
     if (english.containsMatchIn(audioText) || englishFlags.any { it in audioText }) found += StreamLanguage.ENGLISH
     val hasSpanishAudio = found.any { it != StreamLanguage.ENGLISH }
-    if (!hasSpanishAudio && spanishSubtitles.containsMatchIn(text)) found += StreamLanguage.SUBTITLED
+    if (!hasSpanishAudio && (spanishSubtitles.containsMatchIn(text) || subtitleTracks.namesSpanish())) {
+        found += StreamLanguage.SUBTITLED
+    }
     if (found.isEmpty() && (otherLanguage.containsMatchIn(audioText) || otherFlags.any { it in audioText })) {
         found += StreamLanguage.OTHER
     }
     return found.ifEmpty { setOf(StreamLanguage.UNKNOWN) }
 }
+
+private fun spanishVariants(audioText: String, releaseText: String): Set<StreamLanguage> {
+    val isLatino = latino.containsMatchIn(audioText) || latinAmericanFlags.any { it in audioText }
+    val isCastellano = castellano.containsMatchIn(audioText)
+    val isSpanish = spanish.containsMatchIn(audioText.replace(latino, " ")) || SPAIN_FLAG in audioText
+    // Some addons tag every Spanish release as both "Latino" and "Spanish". Then the release name
+    // decides: one that says Spanish and never Latino is not a Latino release.
+    val latinoIsOnlyATag = isLatino && isSpanish &&
+        spanish.containsMatchIn(releaseText) && !latino.containsMatchIn(releaseText)
+    return buildSet {
+        if (isLatino && !latinoIsOnlyATag) add(StreamLanguage.LATINO)
+        if (isCastellano) add(StreamLanguage.CASTELLANO)
+        if (isEmpty() && isSpanish) add(StreamLanguage.SPANISH)
+    }
+}
+
+// "SUBS LATINO" says nothing about the audio, so those mentions go before looking for it.
+private fun String.withoutSubtitleMentions(): String =
+    replace(subtitleMention, " ").replace(leadingSubtitleMention, " ").replace(bareSubtitleMention, " ")
+
+private fun String.namesSpanish(): Boolean =
+    latino.containsMatchIn(this) || castellano.containsMatchIn(this) || spanish.containsMatchIn(this) ||
+        SPAIN_FLAG in this || latinAmericanFlags.any { it in this }
 
 private fun String.toLanguageName(): String = when (trim().lowercase()) {
     "es", "spa" -> "spanish"

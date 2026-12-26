@@ -61,6 +61,21 @@ jobs:
           sed -i -E "s/^CURRENT_PROJECT_VERSION=.*/CURRENT_PROJECT_VERSION=$((1000 + GITHUB_RUN_NUMBER))/" \
             iosApp/Configuration/Version.xcconfig
 
+      # El proyecto pide hasta 20 GB entre Gradle y Kotlin, y la máquina gratuita tiene 16.
+      - name: Ajustar memoria
+        run: |
+          mkdir -p ~/.gradle
+          {
+            echo ""
+            echo "org.gradle.jvmargs=-Xmx7g -Dfile.encoding=UTF-8 -XX:MaxMetaspaceSize=1536m"
+            echo "kotlin.daemon.jvmargs=-Xmx4g"
+          } >> ~/.gradle/gradle.properties
+          sudo fallocate -l 10G /swap-butaca
+          sudo chmod 600 /swap-butaca
+          sudo mkswap /swap-butaca
+          sudo swapon /swap-butaca
+          free -h
+
       - name: Compilar
         run: ./gradlew :androidApp:assembleFullRelease -Pnuvio.app.versionName="$VERSION" --stacktrace
 

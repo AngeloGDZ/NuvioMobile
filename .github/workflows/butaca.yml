@@ -21,6 +21,10 @@ jobs:
       VERSION: 1.1.${{ github.run_number }}
       KEYSTORE_BASE64: ${{ secrets.BUTACA_KEYSTORE_BASE64 }}
       KEYSTORE_PASSWORD: ${{ secrets.BUTACA_KEYSTORE_PASSWORD }}
+      # API pública de Nuvio para clientes de terceros. No es un secreto: https://nuvio.tv/docs/server-api
+      # Dejar ambas vacías devuelve la app al modo solo sin cuenta.
+      NUVIO_URL: https://api.nuvio.tv
+      NUVIO_PUBLIC_KEY: sb_publishable_1Clq8rlTVACkdcZuqr6_AD__xUUC_EN
       # Opcionales: sin ellas la app funciona, pero no se puede conectar ese servicio.
       TRAKT_CLIENT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
       TRAKT_CLIENT_SECRET: ${{ secrets.TRAKT_CLIENT_SECRET }}
@@ -51,6 +55,8 @@ jobs:
           fi
           {
             echo "NUVIO_RELEASE_STORE_FILE=$store"
+            echo "NUVIO_SUPABASE_URL=$NUVIO_URL"
+            echo "NUVIO_SUPABASE_ANON_KEY=$NUVIO_PUBLIC_KEY"
             echo "NUVIO_RELEASE_STORE_PASSWORD=$password"
             echo "NUVIO_RELEASE_KEY_ALIAS=butaca"
             echo "NUVIO_RELEASE_KEY_PASSWORD=$password"

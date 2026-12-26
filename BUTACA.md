@@ -8,7 +8,8 @@ oficial ni está afiliada a ella. Mantiene la licencia GPL-3.0 y el crédito a s
 - Fuentes agrupadas por idioma (Latino, Castellano, Español, Inglés, Subtitulado, Otros, Sin
   identificar) y ordenadas por calidad, en la lista principal y dentro del reproductor.
 - El último idioma elegido queda recordado.
-- Funciona sin servidor propio: se entra con "Continuar sin cuenta".
+- Se puede entrar con una cuenta de Nuvio, mediante su [API pública](https://nuvio.tv/docs/server-api), o usar
+  la app sin cuenta. La dirección y la clave pública están en `.github/workflows/butaca.yml`.
 - Nombre, ícono, animación de inicio e identificador propios (`com.angelogdz.butaca`).
 - Las actualizaciones se buscan en este repositorio.
 

@@ -121,8 +121,10 @@ class StreamLanguageTest {
         val result = groups.groupedByLanguage()
         assertEquals(listOf(StreamLanguage.LATINO, StreamLanguage.ENGLISH), result.keys.toList())
         assertEquals(
-            listOf("uhd", "remux", "big", "small", "hd", "cam"),
+            listOf("uhd", "remux", "big", "small", "hd"),
             result.getValue(StreamLanguage.LATINO).map { it.name },
         )
+        val onlyCam = listOf(AddonStreamGroup("A", "a", listOf(stream("cam", "a", "Latino HDCAM"))))
+        assertEquals(1, onlyCam.groupedByLanguage().getValue(StreamLanguage.LATINO).size)
     }
 }

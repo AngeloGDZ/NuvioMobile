@@ -208,6 +208,11 @@ internal fun TabletStreamsLayout(
                             }
 
                             val languageView = rememberLanguageView(uiState)
+                            PlayBestStreamButton(
+                                uiState = uiState,
+                                onPlay = { onStreamSelected(it, resumePositionMs, resumeProgressFraction) },
+                                modifier = Modifier.padding(bottom = 8.dp),
+                            )
                             ProviderFilterRow(
                                 groups = languageView.groups,
                                 selectedFilter = languageView.selectedFilter,

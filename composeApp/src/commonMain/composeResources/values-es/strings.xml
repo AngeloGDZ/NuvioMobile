@@ -2578,4 +2578,13 @@
     <string name="live_tv_not_on_air">Este canal no está transmitiendo ahora.</string>
     <string name="live_tv_opening_website">Sin señal en la app. Abriendo el sitio del canal.</string>
     <string name="live_tv_source_failed">No se pudo cargar: %1$s</string>
+    <string name="stream_play_best">Reproducir la mejor</string>
+    <string name="player_trying_next_source">No se pudo abrir. Probando con %1$s</string>
+    <string name="live_tv_recents">Recientes</string>
+    <string name="live_tv_now">Ahora</string>
+    <string name="live_tv_next">%1$s · %2$s</string>
+    <string name="live_tv_guide">Guía de programación</string>
+    <string name="live_tv_guide_included">Ya viene una guía con los canales chilenos y muchos de cable. Agrega otra para los demás.</string>
+    <string name="live_tv_guide_url">Enlace de la guía (XMLTV)</string>
+    <string name="live_tv_guide_add">Agregar guía</string>
 </resources>

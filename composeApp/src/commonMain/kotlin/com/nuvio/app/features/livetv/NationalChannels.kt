@@ -1,5 +1,17 @@
 package com.nuvio.app.features.livetv
 
+/** Chilean channels and many cable ones, renewed every day. */
+internal const val INCLUDED_GUIDE = "https://epgshare01.online/epgshare01/epg_ripper_CL1.xml.gz"
+
+private val NATIONAL_GUIDE_IDS = mapOf(
+    "tvn" to "Canal.TVN.(Chile).cl",
+    "24horas" to "Canal.24.Horas.(Chile).cl",
+    "mega" to "Canal.Mega.(Chile).cl",
+    "chv" to "Canal.Chilevisión.(CHV).cl",
+    "canal13" to "Canal.13.de.Chile.cl",
+    "lared" to "Canal.La.Red.(Chile).cl",
+)
+
 /**
  * Chilean channels, from what each one broadcasts itself: its verified YouTube channel and the signal
  * of its own site. A YouTube channel is stored, never a video, because every broadcast has a new one.
@@ -11,6 +23,7 @@ internal fun nationalChannels(group: String): List<LiveChannel> {
         group = group,
         sources = sources.toList(),
         website = website,
+        guideIds = listOfNotNull(NATIONAL_GUIDE_IDS[id]),
     )
     fun youTube(handle: String) = LiveSource.YouTube("https://www.youtube.com/@$handle")
     fun signal(url: String) = LiveSource.Direct(url)

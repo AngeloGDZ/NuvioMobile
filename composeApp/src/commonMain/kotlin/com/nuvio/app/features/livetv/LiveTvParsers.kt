@@ -64,6 +64,7 @@ internal fun parseM3u(text: String, playlistName: String): List<LiveChannel> {
                                 group = channelGroup,
                                 logo = attributes["tvg-logo"]?.takeIf { it.startsWith("http") },
                                 sources = listOf(source),
+                                guideIds = listOfNotNull(attributes["tvg-id"]?.takeIf { it.isNotBlank() }),
                             )
                     }
                 }

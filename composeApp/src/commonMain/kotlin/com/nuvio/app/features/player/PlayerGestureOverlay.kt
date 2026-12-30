@@ -108,7 +108,8 @@ private fun PlayerGestureFeedback(
                     val level = feedback.level?.coerceIn(0f, 1f) ?: 0f
                     val trackHeight = minOf(maxHeight / 4, 104.dp)
                     val animatedLevel by animateFloatAsState(level, tween(80), label = "playerGestureLevel")
-                    val percent = (level * 100f).roundToInt()
+                    // Past 100 % the bar stays full and the number goes on.
+                    val percent = ((feedback.level ?: 0f).coerceIn(0f, 2f) * 100f).roundToInt()
                     Column(
                         modifier = Modifier
                             .align(if (isBrightness) Alignment.CenterStart else Alignment.CenterEnd)

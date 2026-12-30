@@ -12,6 +12,20 @@ oficial ni está afiliada a ella. Mantiene la licencia GPL-3.0 y el crédito a s
   la app sin cuenta. La dirección y la clave pública están en `.github/workflows/butaca.yml`.
 - Pestaña "En vivo": canales nacionales desde sus transmisiones oficiales, listas M3U y catálogos de
   addons de tipo `tv` o `channel`. Los canales están en `features/livetv/NationalChannels.kt`.
+- "Reproducir la mejor": un toque abre la mejor fuente en el idioma elegido, según los formatos que el
+  equipo decodifica y la resolución de su pantalla. Con debrid, primero lo que ya está guardado. Las
+  copias grabadas en el cine solo aparecen si no hay otra cosa.
+- Si una fuente elegida a mano no abre, prueba hasta 3 más en el mismo idioma y avisa cuál. El cambio
+  de fuentes automáticas ya venía en Nuvio.
+- Guía de programación en "En vivo" (formato XMLTV): qué dan ahora y qué viene. Incluye una para Chile;
+  también lee la que declare cada lista M3U y las que se agreguen. Además, canales recientes.
+- Miniaturas al adelantar en archivos de video directos (Android 8.1 o superior). No en HLS/DASH,
+  torrents, Usenet ni TV en vivo.
+- Con el volumen ya en 100 %, otro deslizamiento lo sube hasta 200 % (amplificación de hasta 10 dB). El
+  modo noche ya venía en Nuvio, en el panel de audio del reproductor.
+- La cuenta de Nuvio también sincroniza las listas M3U, las guías, los canales favoritos y el idioma
+  de las fuentes entre equipos con Butaca. **Los enlaces de las listas viajan completos**, incluidos el
+  usuario y la clave si los llevan. Los canales recientes no se suben.
 - Nombre, ícono, animación de inicio e identificador propios (`com.angelogdz.butaca`).
 - Las actualizaciones se buscan en este repositorio.
 
@@ -19,6 +33,10 @@ oficial ni está afiliada a ella. Mantiene la licencia GPL-3.0 y el crédito a s
 
 - Reglas de idioma y calidad: `composeApp/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamLanguage.kt`
 - Botones y vista: `StreamLanguageView.kt`, en la misma carpeta
+- Elección de la mejor fuente: `StreamBestPick.kt`, en la misma carpeta
+- Guía: `LiveTvGuide.kt` y `LiveTvGuideLoader.kt`, en `features/livetv`
+- Miniaturas y volumen: `PlayerSeekThumbnails.kt` y `PlayerVolumeBoost.kt`, en `features/player`
+- Lo que se sincroniza: `core/sync/ButacaSettingsPayload.kt`
 - Ícono y logotipo: `branding/generar.py`
 - Compilación: `.github/workflows/butaca.yml`
 

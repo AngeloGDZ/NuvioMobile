@@ -466,6 +466,11 @@ private fun MobileStreamsLayout(
                     )
                 }
                 val languageView = rememberLanguageView(uiState)
+                PlayBestStreamButton(
+                    uiState = uiState,
+                    onPlay = { onStreamSelected(it, resumePositionMs, resumeProgressFraction) },
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                )
                 ProviderFilterRow(
                     groups = languageView.groups,
                     selectedFilter = languageView.selectedFilter,

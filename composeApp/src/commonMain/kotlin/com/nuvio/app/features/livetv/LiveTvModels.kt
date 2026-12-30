@@ -14,6 +14,8 @@ data class LiveChannel(
     val sources: List<LiveSource>,
     /** The channel's own page, offered when no source answers. */
     val website: String? = null,
+    /** Its identifiers in the programme guides; without them it is looked up by name. */
+    val guideIds: List<String> = emptyList(),
 )
 
 sealed interface LiveSource {
@@ -43,6 +45,10 @@ internal data class LiveTvSettings(
     val favorites: List<String> = emptyList(),
     /** Add-on catalogs the user turned off, by [LiveAddonCatalog.key]. */
     val hiddenCatalogs: List<String> = emptyList(),
+    /** XMLTV guides the user added, read before the included one. */
+    val guides: List<String> = emptyList(),
+    /** Last channels opened on this device, the newest first. Not synced. */
+    val recents: List<String> = emptyList(),
 )
 
 data class LiveAddonCatalog(

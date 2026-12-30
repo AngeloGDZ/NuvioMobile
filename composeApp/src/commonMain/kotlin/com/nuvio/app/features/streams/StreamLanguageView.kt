@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.stream_language_castellano
@@ -28,6 +29,12 @@ internal object StreamLanguageFilter {
     var selected by mutableStateOf<String?>(null)
         private set
 
+    /** Counts the choices made on this device, for the settings sync. */
+    val changes = MutableStateFlow(0)
+
+    /** The choice kept in this profile, even before a source list was opened. */
+    fun current(): StreamLanguage? = StreamLanguage.fromKey(StreamLinkCacheStorage.loadEntry(STORAGE_KEY))
+
     fun load() {
         selected = StreamLanguage.fromKey(StreamLinkCacheStorage.loadEntry(STORAGE_KEY))?.key
     }
@@ -39,6 +46,7 @@ internal object StreamLanguageFilter {
         } else {
             StreamLinkCacheStorage.saveEntry(STORAGE_KEY, key)
         }
+        changes.value++
     }
 }
 
@@ -99,7 +107,7 @@ internal fun StreamsUiState.languageSections(): List<AddonStreamGroup> {
     return groups.map { group -> group.copy(streams = group.streams.filter(listed::add)) }
 }
 
-private val StreamLanguage.labelResource: StringResource
+internal val StreamLanguage.labelResource: StringResource
     get() = when (this) {
         StreamLanguage.LATINO -> Res.string.stream_language_latino
         StreamLanguage.CASTELLANO -> Res.string.stream_language_castellano

@@ -285,8 +285,8 @@ internal fun FoldControls(
                 LevelTile(
                     icon = { level -> if (level <= 0.001f) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp },
                     description = stringResource(Res.string.compose_player_volume),
-                    read = { gestureController.currentVolume()?.fraction },
-                    write = { gestureController.setVolume(it)?.fraction },
+                    read = { gestureController.currentVolume()?.fraction?.coerceAtMost(1f) },
+                    write = { gestureController.setVolume(it)?.fraction?.coerceAtMost(1f) },
                     modifier = Modifier.width(SideTileWidth),
                 )
             }

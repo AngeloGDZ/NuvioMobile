@@ -294,6 +294,9 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                         if (message != null && maybeFailoverPlaybackEngine(resolvedAutoEngine)) {
                             return@PlatformPlayerSurface
                         }
+                        if (message != null && tryNextBestSourceAfterError(message)) {
+                            return@PlatformPlayerSurface
+                        }
                         errorMessage = message
                         if (message != null) {
                             scrubbingPositionMs = null
@@ -343,6 +346,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                 p2pRebufferProgress = p2pRebufferProgress,
                 folded = fold != null,
             )
+            if (!isInPip) SeekThumbnailOverlay(runtime = runtime, folded = fold != null)
         }
     }
     Box(modifier = panelModifier) {

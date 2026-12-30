@@ -74,7 +74,10 @@ internal data class GestureFeedbackState(
     val secondaryMessageRes: StringResource? = null,
     val secondaryMessageArgs: List<Any> = emptyList(),
     val secondaryMessageColor: Color? = null,
+    /** From 0 to 1; the volume reaches 2 with the player's own amplification. */
     val level: Float? = null,
+    /** The point a horizontal swipe would seek to. */
+    val seekPositionMs: Long? = null,
 )
 
 

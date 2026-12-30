@@ -2725,4 +2725,13 @@
     <string name="live_tv_not_on_air">This channel is not on air right now.</string>
     <string name="live_tv_opening_website">No signal in the app. Opening the channel website.</string>
     <string name="live_tv_source_failed">Could not load: %1$s</string>
+    <string name="stream_play_best">Play the best one</string>
+    <string name="player_trying_next_source">Could not open it. Trying %1$s</string>
+    <string name="live_tv_recents">Recent</string>
+    <string name="live_tv_now">Now</string>
+    <string name="live_tv_next">%1$s · %2$s</string>
+    <string name="live_tv_guide">TV guide</string>
+    <string name="live_tv_guide_included">A guide for Chilean and many cable channels is included. Add another for the rest.</string>
+    <string name="live_tv_guide_url">XMLTV guide link</string>
+    <string name="live_tv_guide_add">Add guide</string>
 </resources>

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material3.AlertDialog
@@ -69,6 +70,10 @@ import nuvio.composeapp.generated.resources.live_tv_close
 import nuvio.composeapp.generated.resources.live_tv_empty
 import nuvio.composeapp.generated.resources.live_tv_favorite
 import nuvio.composeapp.generated.resources.live_tv_favorites
+import nuvio.composeapp.generated.resources.live_tv_guide
+import nuvio.composeapp.generated.resources.live_tv_guide_add
+import nuvio.composeapp.generated.resources.live_tv_guide_included
+import nuvio.composeapp.generated.resources.live_tv_guide_url
 import nuvio.composeapp.generated.resources.live_tv_national
 import nuvio.composeapp.generated.resources.live_tv_no_addons
 import nuvio.composeapp.generated.resources.live_tv_not_on_air
@@ -76,6 +81,7 @@ import nuvio.composeapp.generated.resources.live_tv_opening_website
 import nuvio.composeapp.generated.resources.live_tv_playlist_name
 import nuvio.composeapp.generated.resources.live_tv_playlist_url
 import nuvio.composeapp.generated.resources.live_tv_playlists
+import nuvio.composeapp.generated.resources.live_tv_recents
 import nuvio.composeapp.generated.resources.live_tv_refresh
 import nuvio.composeapp.generated.resources.live_tv_remove
 import nuvio.composeapp.generated.resources.live_tv_search
@@ -86,6 +92,7 @@ import org.jetbrains.compose.resources.stringResource
 
 private const val ALL_FILTER = "all"
 private const val FAVORITES_FILTER = "favorites"
+private const val RECENTS_FILTER = "recents"
 private const val GROUP_FILTER_PREFIX = "group:"
 
 @Composable
@@ -117,18 +124,22 @@ fun LiveTvScreen(
 
     val groups = remember(state.channels) { state.channels.map { it.group }.distinct() }
     val selected = filter.takeIf {
-        it == ALL_FILTER || it == FAVORITES_FILTER || it.removePrefix(GROUP_FILTER_PREFIX) in groups
+        it == ALL_FILTER || it == FAVORITES_FILTER || it == RECENTS_FILTER || it.removePrefix(GROUP_FILTER_PREFIX) in groups
     } ?: ALL_FILTER
-    val visible = remember(state.channels, state.favorites, selected, query) {
-        state.channels.filter { channel ->
+    val visible = remember(state.channels, state.favorites, state.recents, selected, query) {
+        val matching = state.channels.filter { channel ->
             val matchesFilter = when (selected) {
                 ALL_FILTER -> true
                 FAVORITES_FILTER -> channel.id in state.favorites
+                RECENTS_FILTER -> channel.id in state.recents
                 else -> channel.group == selected.removePrefix(GROUP_FILTER_PREFIX)
             }
             matchesFilter && channel.name.contains(query.trim(), ignoreCase = true)
         }
+        if (selected == RECENTS_FILTER) matching.sortedBy { state.recents.indexOf(it.id) } else matching
     }
+    val nowMs by rememberLiveClock()
+    var guideChannel by remember { mutableStateOf<LiveChannel?>(null) }
 
     fun open(channel: LiveChannel) {
         openJob?.cancel()
@@ -137,7 +148,10 @@ fun LiveTvScreen(
             val stream = LiveTvRepository.resolve(channel)
             openingChannel = null
             when {
-                stream != null -> onPlay(channel, stream)
+                stream != null -> {
+                    LiveTvRepository.rememberOpened(channel)
+                    onPlay(channel, stream)
+                }
                 channel.website != null -> {
                     NuvioToastController.show(openingWebsite)
                     runCatching { uriHandler.openUri(channel.website) }
@@ -201,6 +215,13 @@ fun LiveTvScreen(
                         }
                     }
                 }
+                if (state.recents.isNotEmpty()) {
+                    item(key = RECENTS_FILTER) {
+                        LiveFilterChip(stringResource(Res.string.live_tv_recents), selected == RECENTS_FILTER) {
+                            filter = RECENTS_FILTER
+                        }
+                    }
+                }
                 items(groups, key = { GROUP_FILTER_PREFIX + it }) { group ->
                     LiveFilterChip(group, selected == GROUP_FILTER_PREFIX + group) { filter = GROUP_FILTER_PREFIX + group }
                 }
@@ -234,6 +255,9 @@ fun LiveTvScreen(
                 items(visible, key = LiveChannel::id) { channel ->
                     LiveChannelRow(
                         channel = channel,
+                        programmes = remember(state.guide, channel) { state.guide.of(channel) },
+                        nowMs = nowMs,
+                        onOpenGuide = { guideChannel = channel },
                         isFavorite = channel.id in state.favorites,
                         isOpening = openingChannel == channel.id,
                         onClick = { open(channel) },
@@ -244,6 +268,9 @@ fun LiveTvScreen(
         }
     }
 
+    guideChannel?.let { channel ->
+        LiveGuideDialog(channel, state.guide.of(channel), nowMs, onDismiss = { guideChannel = null })
+    }
     if (showSources) LiveSourcesDialog(state = state, onDismiss = { showSources = false })
 }
 
@@ -255,11 +282,15 @@ private fun LiveFilterChip(label: String, selected: Boolean, onClick: () -> Unit
 @Composable
 private fun LiveChannelRow(
     channel: LiveChannel,
+    programmes: List<LiveProgramme>,
+    nowMs: Long,
+    onOpenGuide: () -> Unit,
     isFavorite: Boolean,
     isOpening: Boolean,
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
 ) {
+    val hasProgrammes = programmes.any { it.endMs > nowMs }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -300,13 +331,26 @@ private fun LiveChannelRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                text = channel.group,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (hasProgrammes) {
+                LiveNowAndNext(programmes, nowMs)
+            } else {
+                Text(
+                    text = channel.group,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (hasProgrammes) {
+            IconButton(onClick = onOpenGuide) {
+                Icon(
+                    Icons.Rounded.CalendarMonth,
+                    contentDescription = stringResource(Res.string.live_tv_guide),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         IconButton(onClick = onToggleFavorite) {
             Icon(
@@ -322,6 +366,7 @@ private fun LiveChannelRow(
 private fun LiveSourcesDialog(state: LiveTvUiState, onDismiss: () -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
     var url by rememberSaveable { mutableStateOf("") }
+    var guideUrl by rememberSaveable { mutableStateOf("") }
     val isValid = url.trim().let { it.startsWith("https://") || it.startsWith("http://") }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -370,6 +415,38 @@ private fun LiveSourcesDialog(state: LiveTvUiState, onDismiss: () -> Unit) {
                         url = ""
                     },
                 ) { Text(stringResource(Res.string.live_tv_add)) }
+                Text(stringResource(Res.string.live_tv_guide), style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(Res.string.live_tv_guide_included), style = MaterialTheme.typography.bodySmall)
+                state.guides.forEach { guide ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = guide.guideLabel(),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = { LiveTvRepository.removeGuide(guide) }) {
+                            Icon(
+                                Icons.Rounded.DeleteOutline,
+                                contentDescription = stringResource(Res.string.live_tv_remove),
+                            )
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = guideUrl,
+                    onValueChange = { guideUrl = it },
+                    label = { Text(stringResource(Res.string.live_tv_guide_url)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                TextButton(
+                    enabled = guideUrl.trim().let { it.startsWith("https://") || it.startsWith("http://") },
+                    onClick = {
+                        LiveTvRepository.addGuide(guideUrl)
+                        guideUrl = ""
+                    },
+                ) { Text(stringResource(Res.string.live_tv_guide_add)) }
                 Text(stringResource(Res.string.live_tv_addon_channels), style = MaterialTheme.typography.titleSmall)
                 if (state.catalogs.isEmpty()) {
                     Text(stringResource(Res.string.live_tv_no_addons), style = MaterialTheme.typography.bodySmall)

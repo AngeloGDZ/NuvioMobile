@@ -37,6 +37,10 @@ data class LiveTvUiState(
     val isLoading: Boolean = false,
     /** Names of the playlists and catalogs that could not be read. */
     val failedSources: List<String> = emptyList(),
+    val guides: List<String> = emptyList(),
+    val guide: LiveGuide = LiveGuide(),
+    /** Channels opened last, the newest first. */
+    val recents: List<String> = emptyList(),
 )
 
 object LiveTvRepository {
@@ -45,6 +49,8 @@ object LiveTvRepository {
     // Finding a broadcast on YouTube takes several requests in a row.
     private const val OPEN_TIMEOUT_MS = 35_000L
     private const val MAX_CATALOG_PAGES = 10
+    private const val GUIDE_TIMEOUT_MS = 60_000L
+    private const val MAX_RECENTS = 8
     private val log = Logger.withTag("LiveTv")
     private val json = Json { ignoreUnknownKeys = true }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -60,17 +66,24 @@ object LiveTvRepository {
     private val _uiState = MutableStateFlow(LiveTvUiState())
     val uiState: StateFlow<LiveTvUiState> = _uiState.asStateFlow()
 
+    /** Counts the changes made on this device, for the settings sync. */
+    val changes = MutableStateFlow(0)
+
     private var settings = LiveTvSettings()
+    private var isLoaded = false
     private var loadJob: Job? = null
 
     /** Loads the active profile's sources. Called again whenever the installed add-ons change. */
     fun load(nationalGroup: String, addons: List<ManagedAddon>) {
-        settings = StreamLinkCacheStorage.loadEntry(STORAGE_KEY)
-            ?.let { stored -> runCatching { json.decodeFromString<LiveTvSettings>(stored) }.getOrNull() }
-            ?: LiveTvSettings()
+        settings = stored()
+        isLoaded = true
         _uiState.update { it.copy(nationalGroup = nationalGroup, catalogs = addons.liveCatalogs()) }
         refresh()
     }
+
+    private fun stored(): LiveTvSettings = StreamLinkCacheStorage.loadEntry(STORAGE_KEY)
+        ?.let { stored -> runCatching { json.decodeFromString<LiveTvSettings>(stored) }.getOrNull() }
+        ?: LiveTvSettings()
 
     fun refresh() {
         loadJob?.cancel()
@@ -83,14 +96,23 @@ object LiveTvRepository {
                 playlists = current.playlists,
                 favorites = current.favorites.toSet(),
                 hiddenCatalogs = current.hiddenCatalogs.toSet(),
+                guides = current.guides,
+                recents = current.recents,
                 isLoading = true,
                 failedSources = emptyList(),
             )
         }
         loadJob = scope.launch {
+            val playlistGuides = MutableStateFlow(emptyList<String>())
             val results = coroutineScope {
                 val fromPlaylists = current.playlists.map { playlist ->
-                    async { playlist.name to attempt { parseM3u(get(playlist.url), playlist.name) } }
+                    async {
+                        playlist.name to attempt {
+                            val text = get(playlist.url)
+                            playlistGuides.update { it + parseM3uGuides(text) }
+                            parseM3u(text, playlist.name)
+                        }
+                    }
                 }
                 val fromAddons = catalogs.filter { it.key !in current.hiddenCatalogs }.map { catalog ->
                     async { catalog.name to attempt { loadCatalog(catalog) } }
@@ -104,7 +126,56 @@ object LiveTvRepository {
                     failedSources = results.filter { (_, channels) -> channels.isNullOrEmpty() }.map { it.first },
                 )
             }
+            loadGuides(current.guides, playlistGuides.value)
         }
+    }
+
+    /** The channels are usable meanwhile: each guide adds its programmes when it arrives. */
+    private suspend fun loadGuides(own: List<String>, fromPlaylists: List<String>) {
+        var guide = LiveGuide()
+        (own + fromPlaylists + INCLUDED_GUIDE).distinct().forEach { url ->
+            val loaded = attempt(GUIDE_TIMEOUT_MS) { LiveTvGuideLoader.load(url) }
+            if (loaded != null) {
+                guide += loaded
+                val merged = guide
+                _uiState.update { it.copy(guide = merged) }
+            } else if (url in own) {
+                _uiState.update { it.copy(failedSources = (it.failedSources + url.guideLabel()).distinct()) }
+            }
+        }
+    }
+
+    fun addGuide(url: String) {
+        val address = url.trim()
+        if (address in settings.guides) return
+        save(settings.copy(guides = settings.guides + address))
+        refresh()
+    }
+
+    fun removeGuide(url: String) {
+        save(settings.copy(guides = settings.guides - url))
+        refresh()
+    }
+
+    fun rememberOpened(channel: LiveChannel) {
+        val recents = (listOf(channel.id) + (settings.recents - channel.id)).take(MAX_RECENTS)
+        if (recents == settings.recents) return
+        save(settings.copy(recents = recents))
+        _uiState.update { it.copy(recents = recents) }
+    }
+
+    /** The profile's settings as other devices need them; what was opened here stays here. */
+    fun exportForSync(): String = json.encodeToString(stored().copy(recents = emptyList()))
+
+    fun importFromSync(payload: String) {
+        val remote = runCatching { json.decodeFromString<LiveTvSettings>(payload) }.getOrNull() ?: return
+        val local = stored()
+        val merged = remote.copy(recents = local.recents)
+        if (merged == local) return
+        StreamLinkCacheStorage.saveEntry(STORAGE_KEY, json.encodeToString(merged))
+        if (!isLoaded) return
+        settings = merged
+        refresh()
     }
 
     fun addPlaylist(name: String, url: String) {
@@ -217,10 +288,14 @@ object LiveTvRepository {
     private fun save(value: LiveTvSettings) {
         settings = value
         StreamLinkCacheStorage.saveEntry(STORAGE_KEY, json.encodeToString(value))
+        changes.value++
     }
 
     fun ensureAddonsLoaded() = AddonRepository.initialize()
 }
+
+/** The server of a guide or playlist. Its full link may hold a password. */
+internal fun String.guideLabel(): String = substringAfter("://").substringBefore('/').substringAfterLast('@')
 
 private val liveCatalogTypes = setOf("tv", "channel")
 

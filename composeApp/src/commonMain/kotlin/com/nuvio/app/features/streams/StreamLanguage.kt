@@ -23,7 +23,9 @@ internal data class StreamTraits(
     val sourceRank: Int,
     val sizeBytes: Long,
     val isCached: Boolean,
-)
+) {
+    val isCinemaRecording: Boolean get() = sourceRank == CAM_RANK
+}
 
 private const val START = "(?<![\\p{L}\\p{N}])"
 private const val END = "(?![\\p{L}\\p{N}])"
@@ -88,16 +90,18 @@ private val sizePattern = Regex("(\\d+(?:[.,]\\d+)?)\\s*(TB|TiB|GB|GiB|MB|MiB)$E
 private const val CAM_RANK = 0
 private const val UNKNOWN_SOURCE_RANK = 2
 
+internal fun StreamItem.releaseText(): String = listOfNotNull(
+    name,
+    title.takeIf { it != name },
+    description,
+    behaviorHints.filename,
+    clientResolve?.filename,
+    clientResolve?.torrentName,
+).joinToString("\n")
+
 internal fun StreamItem.streamTraits(): StreamTraits {
     val parsed = clientResolve?.stream?.raw?.parsed
-    val text = listOfNotNull(
-        name,
-        title.takeIf { it != name },
-        description,
-        behaviorHints.filename,
-        clientResolve?.filename,
-        clientResolve?.torrentName,
-    ).joinToString("\n")
+    val text = releaseText()
     return StreamTraits(
         languages = detectStreamLanguages(
             text = text,
@@ -228,11 +232,15 @@ private val bestQualityFirst: Comparator<Pair<StreamItem, StreamTraits>> =
         .thenByDescending { (_, traits) -> traits.sourceRank }
         .thenByDescending { (_, traits) -> traits.sizeBytes }
 
-/** The streams of every addon regrouped by audio language, best quality first within each. */
+/**
+ * The streams of every addon regrouped by audio language, best quality first within each. Recordings
+ * made in a cinema only show while there is nothing else.
+ */
 internal fun List<AddonStreamGroup>.groupedByLanguage(): Map<StreamLanguage, List<StreamItem>> {
     val ranked = flatMap { it.streams }
         .map { it to it.streamTraits() }
         .sortedWith(bestQualityFirst)
+        .let { all -> all.filterNot { (_, traits) -> traits.isCinemaRecording }.ifEmpty { all } }
     return StreamLanguage.entries
         .associateWith { language -> ranked.filter { (_, traits) -> language in traits.languages }.map { it.first } }
         .filterValues { it.isNotEmpty() }

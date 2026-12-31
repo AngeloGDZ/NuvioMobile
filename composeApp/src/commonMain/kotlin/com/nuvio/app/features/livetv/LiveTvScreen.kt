@@ -24,18 +24,25 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -66,6 +73,15 @@ import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.live_tv_add
 import nuvio.composeapp.generated.resources.live_tv_addon_channels
 import nuvio.composeapp.generated.resources.live_tv_all
+import nuvio.composeapp.generated.resources.live_tv_channel_options
+import nuvio.composeapp.generated.resources.live_tv_check
+import nuvio.composeapp.generated.resources.live_tv_check_all_ok
+import nuvio.composeapp.generated.resources.live_tv_check_cancel
+import nuvio.composeapp.generated.resources.live_tv_check_hidden
+import nuvio.composeapp.generated.resources.live_tv_check_info
+import nuvio.composeapp.generated.resources.live_tv_check_no_answer
+import nuvio.composeapp.generated.resources.live_tv_check_progress
+import nuvio.composeapp.generated.resources.live_tv_check_start
 import nuvio.composeapp.generated.resources.live_tv_close
 import nuvio.composeapp.generated.resources.live_tv_empty
 import nuvio.composeapp.generated.resources.live_tv_favorite
@@ -74,6 +90,8 @@ import nuvio.composeapp.generated.resources.live_tv_guide
 import nuvio.composeapp.generated.resources.live_tv_guide_add
 import nuvio.composeapp.generated.resources.live_tv_guide_included
 import nuvio.composeapp.generated.resources.live_tv_guide_url
+import nuvio.composeapp.generated.resources.live_tv_hidden
+import nuvio.composeapp.generated.resources.live_tv_hide
 import nuvio.composeapp.generated.resources.live_tv_national
 import nuvio.composeapp.generated.resources.live_tv_no_addons
 import nuvio.composeapp.generated.resources.live_tv_not_on_air
@@ -85,7 +103,16 @@ import nuvio.composeapp.generated.resources.live_tv_recents
 import nuvio.composeapp.generated.resources.live_tv_refresh
 import nuvio.composeapp.generated.resources.live_tv_remove
 import nuvio.composeapp.generated.resources.live_tv_search
+import nuvio.composeapp.generated.resources.live_tv_settings
+import nuvio.composeapp.generated.resources.live_tv_show
+import nuvio.composeapp.generated.resources.live_tv_show_all
+import nuvio.composeapp.generated.resources.live_tv_source_auto
 import nuvio.composeapp.generated.resources.live_tv_source_failed
+import nuvio.composeapp.generated.resources.live_tv_source_general
+import nuvio.composeapp.generated.resources.live_tv_source_info
+import nuvio.composeapp.generated.resources.live_tv_source_preferred
+import nuvio.composeapp.generated.resources.live_tv_source_web
+import nuvio.composeapp.generated.resources.live_tv_source_youtube
 import nuvio.composeapp.generated.resources.live_tv_sources
 import nuvio.composeapp.generated.resources.live_tv_title
 import org.jetbrains.compose.resources.stringResource
@@ -93,6 +120,7 @@ import org.jetbrains.compose.resources.stringResource
 private const val ALL_FILTER = "all"
 private const val FAVORITES_FILTER = "favorites"
 private const val RECENTS_FILTER = "recents"
+private const val HIDDEN_FILTER = "hidden"
 private const val GROUP_FILTER_PREFIX = "group:"
 
 @Composable
@@ -117,19 +145,23 @@ fun LiveTvScreen(
     var filter by rememberSaveable { mutableStateOf(ALL_FILTER) }
     var query by rememberSaveable { mutableStateOf("") }
     var showSources by rememberSaveable { mutableStateOf(false) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
     var openingChannel by remember { mutableStateOf<String?>(null) }
     var openJob by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
     val uriHandler = LocalUriHandler.current
 
-    val groups = remember(state.channels) { state.channels.map { it.group }.distinct() }
+    val (hidden, shown) = remember(state.channels, state.hiddenChannels) {
+        state.channels.partition { it.id in state.hiddenChannels }
+    }
+    val groups = remember(shown) { shown.map { it.group }.distinct() }
     val selected = filter.takeIf {
-        it == ALL_FILTER || it == FAVORITES_FILTER || it == RECENTS_FILTER || it.removePrefix(GROUP_FILTER_PREFIX) in groups
+        it == ALL_FILTER || (it == HIDDEN_FILTER && hidden.isNotEmpty()) || it == FAVORITES_FILTER || it == RECENTS_FILTER || it.removePrefix(GROUP_FILTER_PREFIX) in groups
     } ?: ALL_FILTER
-    val visible = remember(state.channels, state.favorites, state.recents, selected, query) {
-        val matching = state.channels.filter { channel ->
+    val visible = remember(shown, hidden, state.favorites, state.recents, selected, query) {
+        val matching = (if (selected == HIDDEN_FILTER) hidden else shown).filter { channel ->
             val matchesFilter = when (selected) {
-                ALL_FILTER -> true
+                ALL_FILTER, HIDDEN_FILTER -> true
                 FAVORITES_FILTER -> channel.id in state.favorites
                 RECENTS_FILTER -> channel.id in state.recents
                 else -> channel.group == selected.removePrefix(GROUP_FILTER_PREFIX)
@@ -192,6 +224,13 @@ fun LiveTvScreen(
                         tint = MaterialTheme.colorScheme.onBackground,
                     )
                 }
+                IconButton(onClick = { showSettings = true }) {
+                    Icon(
+                        Icons.Rounded.Settings,
+                        contentDescription = stringResource(Res.string.live_tv_settings),
+                        tint = MaterialTheme.colorScheme.onBackground,
+                    )
+                }
             }
             OutlinedTextField(
                 value = query,
@@ -207,6 +246,13 @@ fun LiveTvScreen(
             ) {
                 item(key = ALL_FILTER) {
                     LiveFilterChip(stringResource(Res.string.live_tv_all), selected == ALL_FILTER) { filter = ALL_FILTER }
+                }
+                if (hidden.isNotEmpty()) {
+                    item(key = HIDDEN_FILTER) {
+                        LiveFilterChip(stringResource(Res.string.live_tv_hidden, hidden.size), selected == HIDDEN_FILTER) {
+                            filter = HIDDEN_FILTER
+                        }
+                    }
                 }
                 if (state.favorites.isNotEmpty()) {
                     item(key = FAVORITES_FILTER) {
@@ -259,7 +305,9 @@ fun LiveTvScreen(
                         nowMs = nowMs,
                         onOpenGuide = { guideChannel = channel },
                         isFavorite = channel.id in state.favorites,
+                        isHidden = channel.id in state.hiddenChannels,
                         isOpening = openingChannel == channel.id,
+                        source = state.channelSources[channel.id],
                         onClick = { open(channel) },
                         onToggleFavorite = { LiveTvRepository.toggleFavorite(channel) },
                     )
@@ -271,6 +319,7 @@ fun LiveTvScreen(
     guideChannel?.let { channel ->
         LiveGuideDialog(channel, state.guide.of(channel), nowMs, onDismiss = { guideChannel = null })
     }
+    if (showSettings) LiveSettingsDialog(state = state, hiddenCount = hidden.size, onDismiss = { showSettings = false })
     if (showSources) LiveSourcesDialog(state = state, onDismiss = { showSources = false })
 }
 
@@ -286,7 +335,9 @@ private fun LiveChannelRow(
     nowMs: Long,
     onOpenGuide: () -> Unit,
     isFavorite: Boolean,
+    isHidden: Boolean,
     isOpening: Boolean,
+    source: LiveSourceKind?,
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
 ) {
@@ -343,22 +394,151 @@ private fun LiveChannelRow(
                 )
             }
         }
-        if (hasProgrammes) {
-            IconButton(onClick = onOpenGuide) {
+        if (isHidden) {
+            IconButton(onClick = { LiveTvRepository.setChannelHidden(channel, false) }) {
                 Icon(
-                    Icons.Rounded.CalendarMonth,
-                    contentDescription = stringResource(Res.string.live_tv_guide),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Icons.Rounded.Visibility,
+                    contentDescription = stringResource(Res.string.live_tv_show),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
+        } else {
+            IconButton(onClick = onToggleFavorite) {
+                Icon(
+                    imageVector = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                    contentDescription = stringResource(Res.string.live_tv_favorite),
+                    tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
-        IconButton(onClick = onToggleFavorite) {
+        LiveChannelMenu(channel, isHidden, source, onOpenGuide.takeIf { hasProgrammes })
+    }
+}
+
+@Composable
+private fun LiveChannelMenu(
+    channel: LiveChannel,
+    isHidden: Boolean,
+    source: LiveSourceKind?,
+    onOpenGuide: (() -> Unit)?,
+) {
+    var isOpen by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { isOpen = true }) {
             Icon(
-                imageVector = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarOutline,
-                contentDescription = stringResource(Res.string.live_tv_favorite),
-                tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                Icons.Rounded.MoreVert,
+                contentDescription = stringResource(Res.string.live_tv_channel_options),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        DropdownMenu(expanded = isOpen, onDismissRequest = { isOpen = false }) {
+            if (onOpenGuide != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(Res.string.live_tv_guide)) },
+                    onClick = {
+                        isOpen = false
+                        onOpenGuide()
+                    },
+                )
+            }
+            val kinds = channel.sourceKinds
+            if (kinds.size > 1) {
+                (listOf<LiveSourceKind?>(null) + kinds).forEach { kind ->
+                    DropdownMenuItem(
+                        text = { Text(if (kind == null) stringResource(Res.string.live_tv_source_general) else sourceLabel(kind)) },
+                        trailingIcon = if (kind == source) {
+                            { Icon(Icons.Rounded.Check, contentDescription = null) }
+                        } else {
+                            null
+                        },
+                        onClick = {
+                            isOpen = false
+                            LiveTvRepository.setChannelSource(channel, kind)
+                        },
+                    )
+                }
+            }
+            DropdownMenuItem(
+                text = { Text(stringResource(if (isHidden) Res.string.live_tv_show else Res.string.live_tv_hide)) },
+                onClick = {
+                    isOpen = false
+                    LiveTvRepository.setChannelHidden(channel, !isHidden)
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun sourceLabel(kind: LiveSourceKind?): String = stringResource(
+    when (kind) {
+        null -> Res.string.live_tv_source_auto
+        LiveSourceKind.YOUTUBE -> Res.string.live_tv_source_youtube
+        LiveSourceKind.WEB -> Res.string.live_tv_source_web
+    },
+)
+
+@Composable
+private fun LiveSettingsDialog(state: LiveTvUiState, hiddenCount: Int, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(Res.string.live_tv_settings)) },
+        text = {
+            Column(
+                modifier = Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(stringResource(Res.string.live_tv_source_preferred), style = MaterialTheme.typography.titleSmall)
+                (listOf<LiveSourceKind?>(null) + LiveSourceKind.entries).forEach { kind ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { LiveTvRepository.setPreferredSource(kind) }
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        RadioButton(selected = state.preferredSource == kind, onClick = null)
+                        Text(sourceLabel(kind))
+                    }
+                }
+                Text(stringResource(Res.string.live_tv_source_info), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(Res.string.live_tv_check), style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(Res.string.live_tv_check_info), style = MaterialTheme.typography.bodySmall)
+                LiveCheckStatus(state.check, canStart = !state.isLoading && state.channels.size > hiddenCount)
+                if (hiddenCount > 0) {
+                    TextButton(onClick = LiveTvRepository::showAllChannels) {
+                        Text(stringResource(Res.string.live_tv_show_all, hiddenCount))
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.live_tv_close)) } },
+    )
+}
+
+@Composable
+private fun LiveCheckStatus(check: LiveCheck?, canStart: Boolean) {
+    if (check?.isRunning == true) {
+        Text(stringResource(Res.string.live_tv_check_progress, check.done, check.total))
+        LinearProgressIndicator(
+            progress = { check.done.toFloat() / check.total },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        TextButton(onClick = LiveTvRepository::cancelCheck) { Text(stringResource(Res.string.live_tv_check_cancel)) }
+        return
+    }
+    if (check != null) {
+        Text(
+            when {
+                check.nothingAnswered -> stringResource(Res.string.live_tv_check_no_answer)
+                check.failed == 0 -> stringResource(Res.string.live_tv_check_all_ok, check.total)
+                else -> stringResource(Res.string.live_tv_check_hidden, check.total - check.failed, check.failed)
+            },
+        )
+    }
+    TextButton(enabled = canStart, onClick = LiveTvRepository::checkChannels) {
+        Text(stringResource(Res.string.live_tv_check_start))
     }
 }
 

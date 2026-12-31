@@ -34,6 +34,24 @@ sealed interface LiveSource {
     ) : LiveSource
 }
 
+/** The origins a channel can offer at once, for the user to choose which one is tried first. */
+@Serializable
+enum class LiveSourceKind { YOUTUBE, WEB }
+
+/** Null for add-ons, whose channels have a single source. */
+internal val LiveSource.kind: LiveSourceKind?
+    get() = when (this) {
+        is LiveSource.YouTube -> LiveSourceKind.YOUTUBE
+        is LiveSource.Direct -> LiveSourceKind.WEB
+        is LiveSource.Addon -> null
+    }
+
+internal val LiveChannel.sourceKinds: List<LiveSourceKind> get() = sources.mapNotNull { it.kind }.distinct()
+
+/** The sources in the order to try them. The others stay behind as a backup. */
+internal fun LiveChannel.sourcesPreferring(kind: LiveSourceKind?): List<LiveSource> =
+    if (kind == null) sources else sources.sortedBy { it.kind != kind }
+
 data class LiveStream(val url: String, val headers: Map<String, String> = emptyMap())
 
 @Serializable
@@ -49,6 +67,12 @@ internal data class LiveTvSettings(
     val guides: List<String> = emptyList(),
     /** Last channels opened on this device, the newest first. Not synced. */
     val recents: List<String> = emptyList(),
+    /** Channels the user hid, or that failed the check. */
+    val hiddenChannels: List<String> = emptyList(),
+    /** Tried first in every channel. Null keeps the order of each one. */
+    val preferredSource: LiveSourceKind? = null,
+    /** The same for single channels, by id. It wins over [preferredSource]. */
+    val channelSources: Map<String, LiveSourceKind> = emptyMap(),
 )
 
 data class LiveAddonCatalog(

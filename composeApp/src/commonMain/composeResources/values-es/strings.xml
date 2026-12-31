@@ -2587,4 +2587,24 @@
     <string name="live_tv_guide_included">Ya viene una guía con los canales chilenos y muchos de cable. Agrega otra para los demás.</string>
     <string name="live_tv_guide_url">Enlace de la guía (XMLTV)</string>
     <string name="live_tv_guide_add">Agregar guía</string>
+    <string name="live_tv_settings">Configuración de TV en vivo</string>
+    <string name="live_tv_channel_options">Opciones del canal</string>
+    <string name="live_tv_hidden">Ocultos (%1$d)</string>
+    <string name="live_tv_hide">Ocultar canal</string>
+    <string name="live_tv_show">Mostrar canal</string>
+    <string name="live_tv_show_all">Mostrar todos los ocultos (%1$d)</string>
+    <string name="live_tv_source_preferred">Fuente preferida</string>
+    <string name="live_tv_source_auto">Automática</string>
+    <string name="live_tv_source_general">Fuente: la general</string>
+    <string name="live_tv_source_youtube">YouTube</string>
+    <string name="live_tv_source_web">Señal web</string>
+    <string name="live_tv_source_info">Se prueba primero la que elijas. Si no responde o el canal no la tiene, se usa la otra. Para un solo canal, cámbiala en su menú ⋮.</string>
+    <string name="live_tv_check">Probar canales</string>
+    <string name="live_tv_check_info">Abre cada canal visible sin reproducirlo y oculta los que fallan. También oculta los que no están transmitiendo en ese momento.</string>
+    <string name="live_tv_check_start">Probar y ocultar los que fallan</string>
+    <string name="live_tv_check_progress">Probando %1$d de %2$d</string>
+    <string name="live_tv_check_cancel">Cancelar</string>
+    <string name="live_tv_check_hidden">Funcionan: %1$d. Ocultados: %2$d.</string>
+    <string name="live_tv_check_all_ok">Los %1$d canales respondieron.</string>
+    <string name="live_tv_check_no_answer">Ningún canal respondió, así que no se ocultó nada. Revisa tu conexión.</string>
 </resources>

@@ -19,11 +19,14 @@ oficial ni está afiliada a ella. Mantiene la licencia GPL-3.0 y el crédito a s
   de fuentes automáticas ya venía en Nuvio.
 - Guía de programación en "En vivo" (formato XMLTV): qué dan ahora y qué viene. Incluye una para Chile;
   también lee la que declare cada lista M3U y las que se agreguen. Además, canales recientes.
+- Configuración de "En vivo" (engranaje): fuente preferida (YouTube o señal web), que también se elige por
+  canal en su menú ⋮; canales ocultos; y una prueba que abre cada canal visible y oculta los que fallan.
+  La prueba lee la lista y un trozo del video, sin decodificarlo (`LiveTvCheck.kt`).
 - Miniaturas al adelantar en archivos de video directos (Android 8.1 o superior). No en HLS/DASH,
   torrents, Usenet ni TV en vivo.
 - Con el volumen ya en 100 %, otro deslizamiento lo sube hasta 200 % (amplificación de hasta 10 dB). El
   modo noche ya venía en Nuvio, en el panel de audio del reproductor.
-- La cuenta de Nuvio también sincroniza las listas M3U, las guías, los canales favoritos y el idioma
+- La cuenta de Nuvio también sincroniza las listas M3U, las guías, los canales favoritos y ocultos, la fuente preferida y el idioma
   de las fuentes entre equipos con Butaca. **Los enlaces de las listas viajan completos**, incluidos el
   usuario y la clave si los llevan. Los canales recientes no se suben.
 - Nombre, ícono, animación de inicio e identificador propios (`com.angelogdz.butaca`).

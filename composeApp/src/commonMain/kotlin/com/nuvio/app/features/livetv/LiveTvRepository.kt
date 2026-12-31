@@ -5,6 +5,7 @@ import com.nuvio.app.features.addons.AddonRepository
 import com.nuvio.app.features.addons.ManagedAddon
 import com.nuvio.app.features.addons.buildAddonResourceUrl
 import com.nuvio.app.features.addons.httpGetTextWithHeaders
+import com.nuvio.app.features.addons.httpRequestRaw
 import com.nuvio.app.features.streams.StreamItem
 import com.nuvio.app.features.streams.StreamLinkCacheStorage
 import com.nuvio.app.features.streams.StreamParser
@@ -22,6 +23,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.encodeToString
@@ -41,6 +44,11 @@ data class LiveTvUiState(
     val guide: LiveGuide = LiveGuide(),
     /** Channels opened last, the newest first. */
     val recents: List<String> = emptyList(),
+    val hiddenChannels: Set<String> = emptySet(),
+    val preferredSource: LiveSourceKind? = null,
+    val channelSources: Map<String, LiveSourceKind> = emptyMap(),
+    /** The last check of the channels, running or finished. */
+    val check: LiveCheck? = null,
 )
 
 object LiveTvRepository {
@@ -51,6 +59,8 @@ object LiveTvRepository {
     private const val MAX_CATALOG_PAGES = 10
     private const val GUIDE_TIMEOUT_MS = 60_000L
     private const val MAX_RECENTS = 8
+    private const val CHECK_TIMEOUT_MS = 25_000L
+    private const val CHECKS_AT_ONCE = 6
     private val log = Logger.withTag("LiveTv")
     private val json = Json { ignoreUnknownKeys = true }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -72,10 +82,14 @@ object LiveTvRepository {
     private var settings = LiveTvSettings()
     private var isLoaded = false
     private var loadJob: Job? = null
+    private var checkJob: Job? = null
 
     /** Loads the active profile's sources. Called again whenever the installed add-ons change. */
     fun load(nationalGroup: String, addons: List<ManagedAddon>) {
-        settings = stored()
+        val loaded = stored()
+        // Another profile: what the check finds must not be saved in this one.
+        if (loaded != settings) cancelCheck()
+        settings = loaded
         isLoaded = true
         _uiState.update { it.copy(nationalGroup = nationalGroup, catalogs = addons.liveCatalogs()) }
         refresh()
@@ -98,6 +112,9 @@ object LiveTvRepository {
                 hiddenCatalogs = current.hiddenCatalogs.toSet(),
                 guides = current.guides,
                 recents = current.recents,
+                hiddenChannels = current.hiddenChannels.toSet(),
+                preferredSource = current.preferredSource,
+                channelSources = current.channelSources,
                 isLoading = true,
                 failedSources = emptyList(),
             )
@@ -203,9 +220,78 @@ object LiveTvRepository {
         _uiState.update { it.copy(favorites = settings.favorites.toSet()) }
     }
 
-    /** The first source of [channel] that is on air, or null when none answers. */
+    fun setChannelHidden(channel: LiveChannel, hidden: Boolean) {
+        val others = settings.hiddenChannels - channel.id
+        saveHidden(if (hidden) others + channel.id else others)
+    }
+
+    fun showAllChannels() = saveHidden(emptyList())
+
+    private fun saveHidden(hidden: List<String>) {
+        save(settings.copy(hiddenChannels = hidden))
+        _uiState.update { it.copy(hiddenChannels = hidden.toSet()) }
+    }
+
+    fun setPreferredSource(kind: LiveSourceKind?) {
+        save(settings.copy(preferredSource = kind))
+        _uiState.update { it.copy(preferredSource = kind) }
+    }
+
+    /** Null makes [channel] follow the general preference again. */
+    fun setChannelSource(channel: LiveChannel, kind: LiveSourceKind?) {
+        val others = settings.channelSources - channel.id
+        save(settings.copy(channelSources = if (kind == null) others else others + (channel.id to kind)))
+        _uiState.update { it.copy(channelSources = settings.channelSources) }
+    }
+
+    /** Opens every channel that is not hidden, without playing it, and hides the ones that fail. */
+    fun checkChannels() {
+        if (checkJob?.isActive == true) return
+        val channels = _uiState.value.let { state -> state.channels.filter { it.id !in state.hiddenChannels } }
+        if (channels.isEmpty()) return
+        _uiState.update { it.copy(check = LiveCheck(done = 0, total = channels.size)) }
+        checkJob = scope.launch {
+            val turns = Semaphore(CHECKS_AT_ONCE)
+            val failed = coroutineScope {
+                channels.map { channel ->
+                    async {
+                        turns.withPermit {
+                            val opens = resolve(channel)?.let { attempt(CHECK_TIMEOUT_MS) { deliversVideo(it, ::fetch) } }
+                            _uiState.update { it.copy(check = it.check?.let { check -> check.copy(done = check.done + 1) }) }
+                            channel.id.takeIf { opens != true }
+                        }
+                    }
+                }.awaitAll().filterNotNull()
+            }
+            val result = LiveCheck(channels.size, channels.size, isRunning = false, failed = failed.size)
+            if (failed.isNotEmpty() && !result.nothingAnswered) {
+                saveHidden((settings.hiddenChannels + failed).distinct())
+            }
+            _uiState.update { it.copy(check = result) }
+        }
+    }
+
+    fun cancelCheck() {
+        checkJob?.cancel()
+        checkJob = null
+        _uiState.update { it.copy(check = null) }
+    }
+
+    private suspend fun fetch(url: String, headers: Map<String, String>, maxBytes: Int): LiveResponse? {
+        val response = httpRequestRaw(
+            method = "GET",
+            url = url,
+            headers = mapOf("Accept" to "*/*") + headers,
+            body = "",
+            maxResponseBodyBytes = maxBytes,
+        )
+        return if (response.status in 200..299) LiveResponse(response.url, response.bodyBytes) else null
+    }
+
+    /** The first source of [channel] that is on air, the preferred kind before the others, or null when none answers. */
     suspend fun resolve(channel: LiveChannel): LiveStream? = withContext(Dispatchers.Default) {
-        channel.sources.firstNotNullOfOrNull { source ->
+        val preferred = settings.channelSources[channel.id] ?: settings.preferredSource
+        channel.sourcesPreferring(preferred).firstNotNullOfOrNull { source ->
             attempt(if (source is LiveSource.Direct) SOURCE_TIMEOUT_MS else OPEN_TIMEOUT_MS) {
                 when (source) {
                     is LiveSource.Direct -> resolveDirect(source, isOnlySource = channel.sources.size == 1)
@@ -221,7 +307,7 @@ object LiveTvRepository {
         // With nothing to fall back to, the player finds out by itself, and it opens formats that are
         // not a text playlist.
         if (isOnlySource || !source.url.substringBefore('?').endsWith(".m3u8", ignoreCase = true)) return stream
-        return stream.takeIf { get(source.url, source.headers).trimStart('\uFEFF', ' ', '\n').startsWith("#EXTM3U") }
+        return stream.takeIf { deliversVideo(it, ::fetch) }
     }
 
     private suspend fun resolveYouTube(url: String): LiveStream? {

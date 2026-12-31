@@ -2734,4 +2734,24 @@
     <string name="live_tv_guide_included">A guide for Chilean and many cable channels is included. Add another for the rest.</string>
     <string name="live_tv_guide_url">XMLTV guide link</string>
     <string name="live_tv_guide_add">Add guide</string>
+    <string name="live_tv_settings">Live TV settings</string>
+    <string name="live_tv_channel_options">Channel options</string>
+    <string name="live_tv_hidden">Hidden (%1$d)</string>
+    <string name="live_tv_hide">Hide channel</string>
+    <string name="live_tv_show">Show channel</string>
+    <string name="live_tv_show_all">Show all hidden (%1$d)</string>
+    <string name="live_tv_source_preferred">Preferred source</string>
+    <string name="live_tv_source_auto">Automatic</string>
+    <string name="live_tv_source_general">Source: general setting</string>
+    <string name="live_tv_source_youtube">YouTube</string>
+    <string name="live_tv_source_web">Web signal</string>
+    <string name="live_tv_source_info">The one you choose is tried first. If it does not answer or the channel lacks it, the other is used. For a single channel, change it in its ⋮ menu.</string>
+    <string name="live_tv_check">Check channels</string>
+    <string name="live_tv_check_info">Opens each visible channel without playing it and hides the ones that fail, including those off the air at that moment.</string>
+    <string name="live_tv_check_start">Check and hide the ones that fail</string>
+    <string name="live_tv_check_progress">Checking %1$d of %2$d</string>
+    <string name="live_tv_check_cancel">Cancel</string>
+    <string name="live_tv_check_hidden">Working: %1$d. Hidden: %2$d.</string>
+    <string name="live_tv_check_all_ok">All %1$d channels answered.</string>
+    <string name="live_tv_check_no_answer">No channel answered, so nothing was hidden. Check your connection.</string>
 </resources>

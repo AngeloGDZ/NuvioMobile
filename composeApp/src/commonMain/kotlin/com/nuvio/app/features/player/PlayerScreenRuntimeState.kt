@@ -269,6 +269,9 @@ internal class PlayerScreenRuntime(
     /** The link the fallback of a hand-picked source put in place last, and the language it looks for. */
     var bestSourceFallbackUrl: String? = null
     var bestSourceFallbackLanguage: StreamLanguage? = null
+    /** A source that needs less from the connection, offered when the playing one keeps stopping. */
+    var lighterSourceOffer by mutableStateOf<LighterSourceOffer?>(null)
+    var lighterSourceJob: Job? = null
     /** Automatic Usenet fallback of the release playing now, from the stream screen or a source switch. */
     var usenetFallbackSession: UsenetFallbackSession? = null
     var usenetFallbackJob: Job? = null

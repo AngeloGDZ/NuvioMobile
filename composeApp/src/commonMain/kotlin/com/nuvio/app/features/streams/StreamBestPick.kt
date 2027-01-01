@@ -106,3 +106,42 @@ internal fun StreamItem.languageToReplace(): StreamLanguage? {
     val languages = streamTraits().languages
     return StreamLanguageFilter.current()?.takeIf { it in languages } ?: languages.minByOrNull { it.ordinal }
 }
+
+/** A source of the same resolution helps only when it is clearly smaller. */
+private const val LIGHTER_SIZE_PERCENT = 60
+
+/** The sources that ask less of the connection than [current], without becoming a cinema recording. */
+internal fun List<StreamItem>.lighterThan(current: StreamItem): List<StreamItem> {
+    val now = current.streamTraits()
+    return filter { stream ->
+        val traits = stream.streamTraits()
+        val sizesKnown = traits.sizeBytes > 0 && now.sizeBytes > 0
+        when {
+            traits.isCinemaRecording || traits.resolution == 0 -> false
+            sizesKnown && traits.sizeBytes * 100 > now.sizeBytes * LIGHTER_SIZE_PERCENT -> false
+            traits.resolution < now.resolution -> true
+            traits.resolution == now.resolution -> sizesKnown
+            else -> false
+        }
+    }
+}
+
+/**
+ * The best source lighter than [current] that starts right away in the [preferred] language, or null
+ * when there is none. What the debrid service still has to download does not count.
+ */
+internal fun lighterReadyStream(
+    streams: List<StreamItem>,
+    current: StreamItem,
+    preferred: StreamLanguage?,
+    support: DeviceVideoSupport = deviceVideoSupport(),
+): StreamItem? = bestReadyStream(
+    streams = streams.lighterThan(current).filter { stream ->
+        val traits = stream.streamTraits()
+        (preferred == null || preferred in traits.languages) &&
+            !stream.needsUsenetPreparation && !stream.needsServerPreparation &&
+            (stream.playableDirectUrl != null || traits.isCached)
+    },
+    preferred = preferred,
+    support = support,
+)

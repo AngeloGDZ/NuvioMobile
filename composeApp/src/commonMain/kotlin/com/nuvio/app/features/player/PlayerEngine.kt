@@ -10,6 +10,8 @@ interface PlayerEngineController {
     fun seekTo(positionMs: Long)
     fun seekBy(offsetMs: Long)
     fun retry()
+    /** Opens the same source again to continue at [positionMs], for a connection that went silent. */
+    fun reopenAt(positionMs: Long) = seekTo(positionMs)
     fun setPlaybackSpeed(speed: Float)
     fun setMuted(muted: Boolean) {}
     fun getAudioTracks(): List<AudioTrack>

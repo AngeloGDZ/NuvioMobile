@@ -39,6 +39,7 @@ import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.PlatformBackHandler
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.nuvioTypeScale
+import com.nuvio.app.features.settings.SettingsSwitchRow
 import com.nuvio.app.features.watched.WatchedRepository
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import nuvio.composeapp.generated.resources.Res
@@ -60,6 +61,8 @@ import nuvio.composeapp.generated.resources.downloads_section_downloaded
 import nuvio.composeapp.generated.resources.downloads_show_downloads
 import nuvio.composeapp.generated.resources.downloads_titles
 import nuvio.composeapp.generated.resources.downloads_watched_count
+import nuvio.composeapp.generated.resources.downloads_wifi_only
+import nuvio.composeapp.generated.resources.downloads_wifi_only_description
 import nuvio.composeapp.generated.resources.episodes_season
 import nuvio.composeapp.generated.resources.episodes_specials
 import org.jetbrains.compose.resources.pluralStringResource
@@ -142,6 +145,9 @@ fun DownloadsScreen(
         }
 
         val showId = selectedShowId
+        if (showId == null && DownloadsPlatformDownloader.supportsWifiOnly) {
+            item(key = "wifi_only") { WifiOnlyRow() }
+        }
         if (showId == null) {
             downloadsRootContent(
                 items = uiState.items,
@@ -339,6 +345,22 @@ private fun LazyListScope.downloadsShowContent(
                 }
             }
         }
+}
+
+@Composable
+private fun WifiOnlyRow() {
+    val wifiOnly by remember {
+        DownloadNetworkSettings.load()
+        DownloadNetworkSettings.wifiOnly
+    }.collectAsStateWithLifecycle()
+    SettingsSwitchRow(
+        title = stringResource(Res.string.downloads_wifi_only),
+        description = stringResource(Res.string.downloads_wifi_only_description),
+        checked = wifiOnly,
+        isTablet = false,
+        horizontalPadding = NuvioTokens.Space.none,
+        onCheckedChange = DownloadNetworkSettings::setWifiOnly,
+    )
 }
 
 @Composable

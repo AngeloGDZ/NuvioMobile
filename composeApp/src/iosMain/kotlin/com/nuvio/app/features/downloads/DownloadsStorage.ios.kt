@@ -12,4 +12,9 @@ internal actual object DownloadsStorage {
     actual fun savePayload(payload: String) {
         NSUserDefaults.standardUserDefaults.setObject(payload, forKey = ProfileScopedKey.of(payloadKey))
     }
+
+    // Holding downloads back until Wi-Fi is not offered on iOS.
+    actual fun loadWifiOnly(): Boolean? = null
+
+    actual fun saveWifiOnly(enabled: Boolean) = Unit
 }

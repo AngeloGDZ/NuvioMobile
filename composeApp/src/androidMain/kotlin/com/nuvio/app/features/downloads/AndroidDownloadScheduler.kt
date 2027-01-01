@@ -53,7 +53,9 @@ internal class AndroidDownloadScheduler(val context: Context) {
             } else {
                 val work = OneTimeWorkRequestBuilder<DownloadsTransferWorker>()
                     .setInputData(workDataOf(FILE_NAME to item.fileName, GENERATION to transfer.generation))
-                    .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                    .setConstraints(Constraints.Builder().setRequiredNetworkType(
+                        if (DownloadNetworkSettings.isWifiOnly()) NetworkType.UNMETERED else NetworkType.CONNECTED,
+                    ).build())
                     .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                     .build()
                 val operation = WorkManager.getInstance(context).enqueueUniqueWork(
@@ -78,7 +80,9 @@ internal class AndroidDownloadScheduler(val context: Context) {
     internal fun buildJob(transfer: AndroidDownloadTransfer): JobInfo =
         JobInfo.Builder(transfer.jobId, ComponentName(context, DownloadsTransferJobService::class.java))
             .setUserInitiated(true)
-            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+            .setRequiredNetworkType(
+                if (DownloadNetworkSettings.isWifiOnly()) JobInfo.NETWORK_TYPE_UNMETERED else JobInfo.NETWORK_TYPE_ANY,
+            )
             .setPersisted(true)
             .setEstimatedNetworkBytes(transfer.item.totalBytes ?: JobInfo.NETWORK_BYTES_UNKNOWN.toLong(), 0L)
             .setBackoffCriteria(30_000L, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
@@ -156,6 +160,7 @@ internal class AndroidDownloadScheduler(val context: Context) {
             if (!isActive(transfer)) return@withLock false
             var lastProgressAt = 0L
             val onHeaders = { total: Long?, validator: String? ->
+                checkSpace(fileName, total)
                 updateActive(transfer) { it.copy(validator = validator, item = it.item.copy(totalBytes = total)) }
                 Unit
             }
@@ -179,14 +184,16 @@ internal class AndroidDownloadScheduler(val context: Context) {
                     onHeaders = onHeaders,
                     onProgress = onTransferProgress,
                 )
-                else -> transferAndroidDownload(
-                    item = transfer.item,
-                    directory = directory,
-                    validator = transfer.validator,
-                    client = client,
-                    onHeaders = onHeaders,
-                    onProgress = onTransferProgress,
-                )
+                else -> withRenewedLink(transfer) { item ->
+                    transferAndroidDownload(
+                        item = item,
+                        directory = directory,
+                        validator = transfer.validator,
+                        client = client,
+                        onHeaders = onHeaders,
+                        onProgress = onTransferProgress,
+                    )
+                }
             }
             currentCoroutineContext().ensureActive()
             updateActive(transfer) { current ->
@@ -214,6 +221,28 @@ internal class AndroidDownloadScheduler(val context: Context) {
             retry
         } finally {
             if (network != null) withContext(NonCancellable + Dispatchers.IO) { client.connectionPool.evictAll() }
+        }
+    }
+
+    /** Downloads [transfer], asking the debrid service for a new link once if its own expired. */
+    private suspend fun withRenewedLink(
+        transfer: AndroidDownloadTransfer,
+        download: suspend (DownloadItem) -> File,
+    ): File = try {
+        download(transfer.item)
+    } catch (error: DownloadHttpException) {
+        if (!isExpiredDownloadLink(error.statusCode)) throw error
+        val renewed = transfer.item.renewedSourceUrl() ?: throw error
+        updateActive(transfer) { it.copy(item = it.item.copy(sourceUrl = renewed)) }
+        download(transfer.item.copy(sourceUrl = renewed))
+    }
+
+    /** Stops before writing a file that would fill the device. */
+    private fun checkSpace(fileName: String, totalBytes: Long?) {
+        val remaining = totalBytes?.minus(File(directory, "$fileName.part").length()) ?: return
+        val free = directory.usableSpace.takeIf { it > 0L }
+        if (!downloadFits(remaining, free)) {
+            throw DownloadSpaceException(DownloadEnqueueResult.NotEnoughSpace(remaining, free ?: 0L).toastMessage())
         }
     }
 

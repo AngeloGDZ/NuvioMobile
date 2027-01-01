@@ -2,6 +2,8 @@ package com.nuvio.app.features.downloads
 
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +21,17 @@ internal actual object DownloadsPlatformDownloader {
     private var downloadScheduler: AndroidDownloadScheduler? = null
     private val observerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
+    actual val supportsWifiOnly: Boolean = true
+
+    actual fun isOnUnmeteredNetwork(): Boolean {
+        val manager = appContext?.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
+        return manager.getNetworkCapabilities(manager.activeNetwork)
+            ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true
+    }
+
+    actual fun freeSpaceBytes(): Long? =
+        appContext?.filesDir?.usableSpace?.takeIf { it > 0L }
+
     fun initialize(context: Context) {
         scheduler(context)
     }
@@ -26,6 +39,8 @@ internal actual object DownloadsPlatformDownloader {
     @Synchronized
     internal fun scheduler(context: Context): AndroidDownloadScheduler {
         appContext = context.applicationContext
+        // A transfer may start in the background, before the app's own start up.
+        if (downloadScheduler == null) DownloadsStorage.initialize(context.applicationContext)
         return downloadScheduler ?: AndroidDownloadScheduler(context.applicationContext).also { downloadScheduler = it }
     }
 

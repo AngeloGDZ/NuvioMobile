@@ -103,6 +103,12 @@ private fun endTorrentBackgroundTask() {
 
 @OptIn(ExperimentalForeignApi::class)
 internal actual object DownloadsPlatformDownloader {
+    actual val supportsWifiOnly: Boolean = false
+
+    actual fun isOnUnmeteredNetwork(): Boolean = true
+
+    actual fun freeSpaceBytes(): Long? = null
+
     actual fun start(
         request: DownloadPlatformRequest,
         onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit,

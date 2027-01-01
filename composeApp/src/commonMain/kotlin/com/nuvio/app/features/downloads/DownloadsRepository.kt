@@ -26,6 +26,9 @@ object DownloadsRepository {
 
     private val activeHandles = mutableMapOf<String, DownloadsTaskHandle>()
     private var hasLoaded = false
+
+    /** False in a background transfer that Android started without the app being opened. */
+    val isLoaded: Boolean get() = hasLoaded
     private var nextDownloadOrdinal = 0L
 
     fun ensureLoaded() {
@@ -169,6 +172,18 @@ object DownloadsRepository {
         var replacedExisting = false
         val currentItems = _uiState.value.items.toMutableList()
         val existing = currentItems.firstOrNull { it.logicalContentKey == logicalKey }
+        val sizeBytes = stream.behaviorHints.videoSize
+        val freeBytes = DownloadsPlatformDownloader.freeSpaceBytes()
+        if (
+            !downloadFits(
+                neededBytes = sizeBytes,
+                freeBytes = freeBytes,
+                pendingBytes = currentItems.filterNot { it.id == existing?.id }.pendingDownloadBytes(),
+                releasedBytes = existing?.downloadedBytes ?: 0L,
+            )
+        ) {
+            return DownloadEnqueueResult.NotEnoughSpace(sizeBytes ?: 0L, freeBytes ?: 0L)
+        }
         if (existing != null) {
             replacedExisting = true
             activeHandles.remove(existing.id)?.cancel()
@@ -211,6 +226,7 @@ object DownloadsRepository {
             sourceHeaders = sanitizeRequestHeaders(stream.behaviorHints.proxyHeaders?.request),
             sourceResponseHeaders = sanitizeResponseHeaders(stream.behaviorHints.proxyHeaders?.response),
             torrentSource = torrentSource,
+            debridSource = stream.debridDownloadSource(),
             subtitleRequests = addonSubtitleRequests(
                 type = contentType,
                 videoId = videoId,
@@ -232,10 +248,10 @@ object DownloadsRepository {
         persist()
         startDownload(item)
 
-        return if (replacedExisting) {
-            DownloadEnqueueResult.Replaced
-        } else {
-            DownloadEnqueueResult.Started
+        return when {
+            DownloadNetworkSettings.isWaitingForWifi() -> DownloadEnqueueResult.WaitingForWifi
+            replacedExisting -> DownloadEnqueueResult.Replaced
+            else -> DownloadEnqueueResult.Started
         }
     }
 
@@ -260,6 +276,14 @@ object DownloadsRepository {
             .filter { it.status == DownloadStatus.Downloading }
             .map { it.id }
             .forEach(::pauseDownload)
+    }
+
+    /** Schedules the running downloads again, for a changed network rule. What was downloaded stays. */
+    fun restartActiveDownloads() {
+        ensureLoaded()
+        val active = _uiState.value.items.filter { it.status == DownloadStatus.Downloading }.map { it.id }
+        active.forEach(::pauseDownload)
+        active.forEach(::resumeDownload)
     }
 
     fun resumePausedDownloads() {
@@ -601,7 +625,7 @@ private fun String.fileExtensionFromUrl(): String? {
     return suffix.takeIf { it.length in 2..5 && it.all(Char::isLetterOrDigit) }
 }
 
-private fun String.isSupportedDownloadUrl(): Boolean {
+internal fun String.isSupportedDownloadUrl(): Boolean {
     val normalized = trim().lowercase()
     if (normalized.startsWith("magnet:")) return false
     if (normalized.endsWith(".m3u8") || normalized.contains(".m3u8?")) return false

@@ -14,8 +14,7 @@ internal object NuvioExoPlayerPerformanceHelper {
     const val ALLOCATOR_SEGMENT_SIZE = 64 * 1024
     const val NATIVE_ARENA_CHUNK_SIZE = 64 * 1024
     private const val MIN_BUFFER_MB = 25
-    private const val MIN_BUFFER_MS = 15_000
-    private const val MAX_BUFFER_MS = 45_000
+    private const val MAX_DEFAULT_NATIVE_MB = 600
     private const val BUFFER_FOR_PLAYBACK_MS = 3_000
     private const val LOCAL_FILE_MIN_BUFFER_MS = 5_000
     private const val LOCAL_FILE_MAX_BUFFER_MS = 15_000
@@ -93,25 +92,31 @@ internal object NuvioExoPlayerPerformanceHelper {
         if (bufferSettings.enabled) {
             return buildCustomLoadControl(context, bufferSettings)
         }
+        val plan = streamBufferPlan(
+            maxHeapMb = Runtime.getRuntime().maxMemory() / (1024L * 1024L),
+            metered = context.isOnMeteredNetwork(),
+        )
         if (!enabled) {
+            Log.i(TAG, "stream load control targetMb=${plan.targetBufferMb ?: "default"} maxBufferMs=${plan.maxBufferMs}")
             return DefaultLoadControl.Builder()
                 .setBackBuffer(PlaybackBufferSettings.DEFAULT_BACK_BUFFER_MS, true)
                 .setBufferDurationsMs(
-                    DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
-                    50_000,
-                    DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS,
-                    DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS,
+                    plan.minBufferMs,
+                    plan.maxBufferMs,
+                    plan.bufferForPlaybackMs,
+                    plan.bufferForPlaybackAfterRebufferMs,
                 )
+                .apply { plan.targetBufferMb?.let { setTargetBufferBytes(it * 1024 * 1024) } }
                 .build()
         }
 
-        val targetBufferMb = getSafeNativeMemoryLimitMb(context).coerceAtLeast(MIN_BUFFER_MB)
+        val targetBufferMb = getSafeNativeMemoryLimitMb(context).coerceIn(MIN_BUFFER_MB, MAX_DEFAULT_NATIVE_MB)
         return nativeLoadControl(
             targetBufferMb = targetBufferMb,
-            minBufferMs = MIN_BUFFER_MS,
-            maxBufferMs = MAX_BUFFER_MS,
+            minBufferMs = plan.minBufferMs,
+            maxBufferMs = plan.maxBufferMs,
             bufferForPlaybackMs = BUFFER_FOR_PLAYBACK_MS,
-            bufferForPlaybackAfterRebufferMs = BUFFER_FOR_PLAYBACK_MS,
+            bufferForPlaybackAfterRebufferMs = plan.bufferForPlaybackAfterRebufferMs,
             backBufferMs = PlaybackBufferSettings.DEFAULT_BACK_BUFFER_MS,
         )
     }

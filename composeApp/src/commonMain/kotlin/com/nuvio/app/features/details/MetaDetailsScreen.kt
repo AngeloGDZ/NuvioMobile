@@ -108,6 +108,9 @@ import com.nuvio.app.core.ui.rememberHeroStretchState
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import com.nuvio.app.features.details.components.DetailActions
+import com.nuvio.app.features.details.components.DetailSecondaryAction
+import com.nuvio.app.features.downloads.BestDownloadRequest
+import com.nuvio.app.features.downloads.rememberBestDownloadAction
 import com.nuvio.app.features.details.components.CommentDetailSheet
 import com.nuvio.app.features.details.components.DetailAdditionalInfoSection
 import com.nuvio.app.features.details.components.DetailCastSection
@@ -915,6 +918,25 @@ fun MetaDetailsScreen(
                         }
                     }
                 }
+                val isSeriesTitle = meta.type == "series" || hasEpisodes
+                val downloadAction = rememberBestDownloadAction(
+                    BestDownloadRequest(
+                        contentType = meta.type,
+                        videoId = primaryVideoId,
+                        parentMetaId = meta.id,
+                        title = meta.name,
+                        logo = meta.logo,
+                        poster = meta.poster,
+                        background = meta.background,
+                        seasonNumber = seriesAction?.seasonNumber,
+                        episodeNumber = seriesAction?.episodeNumber,
+                        episodeTitle = seriesAction?.episodeTitle,
+                        episodeThumbnail = seriesAction?.episodeThumbnail,
+                    ).takeIf {
+                        (!isSeriesTitle || seriesAction != null) &&
+                            playbackAvailability.canStream(meta.type, primaryVideoId)
+                    },
+                )
                 val manualPlayHandler = onPlayManually
                 val showManualPlayOption = manualPlayHandler != null && StreamAutoPlayPolicy.isEffectivelyEnabled(playerSettingsUiState)
                 val onPrimaryPlayLongClick: (() -> Unit)? = manualPlayHandler
@@ -1294,6 +1316,7 @@ fun MetaDetailsScreen(
                                                             onWatchedClick = toggleWatched,
                                                             onSaveClick = toggleSaved,
                                                             onSaveLongClick = openLibraryListPicker,
+                                                            downloadAction = downloadAction,
                                                         )
                                                     }
                                                 } else {
@@ -1343,6 +1366,7 @@ fun MetaDetailsScreen(
                                         onPrimaryPlayLongClick = onPrimaryPlayLongClick,
                                         onSaveClick = toggleSaved,
                                         onSaveLongClick = openLibraryListPicker,
+                                        downloadAction = downloadAction,
                                         onWatchedClick = toggleWatched,
                                         showManualPlayOption = showManualPlayOption,
                                         preferredEpisodeSeasonNumber = seriesAction?.seasonNumber,
@@ -2184,6 +2208,7 @@ private fun LazyListScope.configuredMetaSectionItems(
     onPrimaryPlayLongClick: (() -> Unit)?,
     onSaveClick: () -> Unit,
     onSaveLongClick: (() -> Unit)?,
+    downloadAction: DetailSecondaryAction?,
     onWatchedClick: () -> Unit,
     showManualPlayOption: Boolean,
     preferredEpisodeSeasonNumber: Int?,
@@ -2249,6 +2274,7 @@ private fun LazyListScope.configuredMetaSectionItems(
                     onPrimaryPlayLongClick = onPrimaryPlayLongClick,
                     onSaveClick = onSaveClick,
                     onSaveLongClick = onSaveLongClick,
+                    downloadAction = downloadAction,
                     onWatchedClick = onWatchedClick,
                     showManualPlayOption = showManualPlayOption,
                     preferredEpisodeSeasonNumber = preferredEpisodeSeasonNumber,
@@ -2432,6 +2458,7 @@ private fun ConfiguredMetaSections(
     onPrimaryPlayLongClick: (() -> Unit)?,
     onSaveClick: () -> Unit,
     onSaveLongClick: (() -> Unit)?,
+    downloadAction: DetailSecondaryAction?,
     onWatchedClick: () -> Unit,
     showManualPlayOption: Boolean,
     preferredEpisodeSeasonNumber: Int?,
@@ -2486,6 +2513,7 @@ private fun ConfiguredMetaSections(
                     onWatchedClick = onWatchedClick,
                     onSaveClick = onSaveClick,
                     onSaveLongClick = onSaveLongClick,
+                    downloadAction = downloadAction,
                 )
             }
             MetaScreenSectionKey.OVERVIEW -> {

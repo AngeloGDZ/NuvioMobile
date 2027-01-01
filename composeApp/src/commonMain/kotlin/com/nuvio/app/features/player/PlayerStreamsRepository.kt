@@ -130,6 +130,13 @@ object PlayerStreamsRepository {
         )
     }
 
+    /** Whether [sourceState] holds the sources of this video, and not of another one asked for later. */
+    internal fun isSourceSearchFor(type: String, videoId: String, season: Int?, episode: Int?): Boolean =
+        sourceRequestKey?.startsWith(sourceKeyPrefix(type, videoId, season, episode)) == true
+
+    private fun sourceKeyPrefix(type: String, videoId: String, season: Int?, episode: Int?) =
+        "$type::$videoId::$season::$episode::"
+
     fun stopSourcesLoading() {
         PluginRepository.setLocalPluginSearchPaused(true)
         cancelSourceJob()
@@ -229,7 +236,8 @@ object PlayerStreamsRepository {
         } else {
             PluginsUiState(pluginsEnabled = false)
         }
-        val requestKey = "$type::$videoId::$season::$episode::pluginsGrouped=${pluginUiState.groupStreamsByRepository}"
+        val requestKey = sourceKeyPrefix(type, videoId, season, episode) +
+            "pluginsGrouped=${pluginUiState.groupStreamsByRepository}"
         PluginRepository.setLocalPluginSearchPaused(false)
         val current = stateFlow.value
         val cachedKey = requestKeyHolder()

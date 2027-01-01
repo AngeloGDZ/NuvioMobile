@@ -2754,4 +2754,23 @@
     <string name="live_tv_check_hidden">Working: %1$d. Hidden: %2$d.</string>
     <string name="live_tv_check_all_ok">All %1$d channels answered.</string>
     <string name="live_tv_check_no_answer">No channel answered, so nothing was hidden. Check your connection.</string>
+    <string name="download_best_action">Download</string>
+    <string name="download_best_searching">Looking for the best source…</string>
+    <string name="download_best_started">Downloading %1$s</string>
+    <string name="download_best_started_wifi">It will download once you are on Wi-Fi: %1$s</string>
+    <string name="download_best_already">Already downloaded. Press play to watch it</string>
+    <string name="download_best_progress">Downloading: %1$d%</string>
+    <string name="download_best_none">No source to download was found</string>
+    <string name="download_best_interrupted">The search was interrupted. Try again</string>
+    <string name="downloads_enqueue_waiting_wifi">It will download once you are on Wi-Fi</string>
+    <string name="downloads_not_enough_space">Not enough space: %1$s needed, %2$s free</string>
+    <string name="downloads_status_waiting_wifi">Waiting for Wi-Fi</string>
+    <string name="downloads_wifi_only">Download only on Wi-Fi</string>
+    <string name="downloads_wifi_only_description">On mobile data, downloads wait and continue by themselves when Wi-Fi is back.</string>
+    <string name="player_reconnecting">No data is arriving. Reconnecting…</string>
+    <string name="player_lighter_source_title">Your connection is not keeping up</string>
+    <string name="player_lighter_source_message">Switch to a lighter one? %1$s. It continues from the same minute.</string>
+    <string name="player_lighter_source_confirm">Switch</string>
+    <string name="player_lighter_source_keep">Keep this one</string>
+    <string name="player_lighter_source_failed">The lighter source could not be opened</string>
 </resources>

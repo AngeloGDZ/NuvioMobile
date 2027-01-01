@@ -39,6 +39,14 @@ internal object DownloadTorrentStatsStore {
 }
 
 internal expect object DownloadsPlatformDownloader {
+    /** Whether downloads can be held back until the device is on Wi-Fi. */
+    val supportsWifiOnly: Boolean
+
+    fun isOnUnmeteredNetwork(): Boolean
+
+    /** Free space where downloads are kept, or null when it is unknown. */
+    fun freeSpaceBytes(): Long?
+
     fun start(
         request: DownloadPlatformRequest,
         onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit,

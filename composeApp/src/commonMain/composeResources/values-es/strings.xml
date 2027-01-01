@@ -2607,4 +2607,24 @@
     <string name="live_tv_check_hidden">Funcionan: %1$d. Ocultados: %2$d.</string>
     <string name="live_tv_check_all_ok">Los %1$d canales respondieron.</string>
     <string name="live_tv_check_no_answer">Ningún canal respondió, así que no se ocultó nada. Revisa tu conexión.</string>
+    <string name="download_best_action">Descargar</string>
+    <string name="download_best_searching">Buscando la mejor fuente…</string>
+    <string name="download_best_started">Descargando %1$s</string>
+    <string name="download_best_started_wifi">Se descargará cuando tengas WiFi: %1$s</string>
+    <string name="download_best_already">Ya está descargada. Dale a reproducir para verla</string>
+    <string name="download_best_progress">Descargando: %1$d%</string>
+    <string name="download_best_none">No se encontró una fuente para descargar</string>
+    <string name="download_best_interrupted">La búsqueda se interrumpió. Inténtalo de nuevo</string>
+    <string name="downloads_enqueue_waiting_wifi">Se descargará cuando tengas WiFi</string>
+    <string name="downloads_not_enough_space">No hay espacio suficiente: faltan por bajar %1$s y quedan %2$s libres</string>
+    <string name="downloads_status_waiting_wifi">Esperando WiFi</string>
+    <string name="downloads_wifi_only">Descargar solo con WiFi</string>
+    <string name="downloads_wifi_only_description">Con datos móviles, las descargas esperan y siguen solas cuando vuelve el WiFi.</string>
+    <string name="player_reconnecting">No llegan datos. Reconectando…</string>
+    <string name="player_lighter_source_title">Tu conexión no alcanza para esta fuente</string>
+    <string name="player_lighter_source_message">¿Cambiar a una más liviana? %1$s. Sigue desde el mismo minuto.</string>
+    <string name="player_lighter_source_confirm">Cambiar</string>
+    <string name="player_lighter_source_keep">Seguir con esta</string>
+    <string name="player_lighter_source_failed">No se pudo abrir la fuente más liviana</string>
+    <string name="downloads_empty_message">Toca el botón Descargar en la ficha de una película, o mantén presionada una fuente y elige Descargar archivo.</string>
 </resources>

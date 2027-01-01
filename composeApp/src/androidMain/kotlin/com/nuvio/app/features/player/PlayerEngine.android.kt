@@ -169,6 +169,8 @@ actual fun PlatformPlayerSurface(
         mutableStateOf(requestedEngine.initialAndroidEngine())
     }
 
+    KeepWifiAwake(active = playWhenReady)
+
     when (activeEngine) {
         ResolvedAndroidPlaybackEngine.ExoPlayer -> ExoPlayerSurface(
             sourceUrl = sourceUrl,
@@ -335,6 +337,7 @@ private fun ExoPlayerSurface(
     var fallbackStartPositionMs by remember(playerSourceKey) { mutableStateOf<Long?>(null) }
     var playbackResumeGeneration by remember(playerSourceKey) { mutableStateOf(0) }
     val stallSession = remember(playerSourceKey) { PlaybackReopenSession(initialPositionMs) }
+    val streamStarted = remember(playerSourceKey) { AtomicBoolean(false) }
     val fractionResume = remember(playerSourceKey) {
         FractionResumeHold(initialProgressFraction.resumeStartFraction(initialPositionMs ?: 0L))
     }
@@ -575,6 +578,9 @@ private fun ExoPlayerSurface(
             .setTrackSelector(trackSelector)
             .setLoadControl(loadControl)
 
+        // Engines on this device, such as P2P and Usenet, handle their own connection problems.
+        val loadErrorPolicy = StartedStreamErrorPolicy(streamStarted).takeUnless { isLoopbackPlaybackSource(sourceUrl) }
+
         val player = if (useLibass) {
             // Set render scale before building the player
             val scaleValue = when (playerSettings.libassRenderScale) {
@@ -592,6 +598,7 @@ private fun ExoPlayerSurface(
                 renderersFactory = renderersFactory,
                 audioDelayUsProvider = audioDelayUs::get,
                 drmSessionManagerProvider = drmSessionManagerProvider,
+                loadErrorHandlingPolicy = loadErrorPolicy,
             ).also { builtPlayer ->
                 builtPlayer.getAssHandlerCompat()?.applyAssFontScaleCompat(
                     playerSettings.assSubtitleStyle.assScale.toFloat(),
@@ -615,7 +622,10 @@ private fun ExoPlayerSurface(
             val mediaSourceFactory = DefaultMediaSourceFactory(
                 dataSourceFactory,
                 extractorsFactory,
-            ).apply { drmSessionManagerProvider?.let(::setDrmSessionManagerProvider) }
+            ).apply {
+                drmSessionManagerProvider?.let(::setDrmSessionManagerProvider)
+                loadErrorPolicy?.let(::setLoadErrorHandlingPolicy)
+            }
 
             playerBuilder
                 .setRenderersFactory(renderersFactory)
@@ -880,6 +890,7 @@ private fun ExoPlayerSurface(
                 if (playbackState == Player.STATE_READY) {
                     fallbackStartPositionMs = null
                     stallSession.onReady()
+                    streamStarted.set(true)
                     latestOnError.value(null)
                     exoPlayer.logCurrentTracks("STATE_READY")
                 }
@@ -1135,6 +1146,14 @@ private fun ExoPlayerSurface(
                 override fun retry() {
                     exoPlayer.prepare()
                     exoPlayer.playWhenReady = true
+                }
+
+                override fun reopenAt(positionMs: Long) {
+                    // prepare() does nothing while the player is still loading, so it is stopped first.
+                    preserveAudioSelectionForReload("connection stall")
+                    exoPlayer.stop()
+                    exoPlayer.seekTo(positionMs.coerceAtLeast(0L))
+                    exoPlayer.prepare()
                 }
 
                 override fun setPlaybackSpeed(speed: Float) {
@@ -2082,8 +2101,9 @@ private class NuvioLibmpvView(
         mpv.setOptionString("ytdl", "no").logIfMpvError("ytdl")
         mpv.setOptionString("tls-verify", "yes")
         mpv.setOptionString("tls-ca-file", "${context.filesDir.path}/cacert.pem")
-        mpv.setOptionString("demuxer-max-bytes", "${libmpvCacheBytes()}").logIfMpvError("demuxer-max-bytes")
+        mpv.setOptionString("demuxer-max-bytes", "${libmpvForwardCacheBytes(context)}").logIfMpvError("demuxer-max-bytes")
         mpv.setOptionString("demuxer-max-back-bytes", "${libmpvCacheBytes()}").logIfMpvError("demuxer-max-back-bytes")
+        mpv.setOptionString("cache-pause-wait", "5").logIfMpvError("cache-pause-wait")
         // Room above 100% for the player's amplification (+10 dB is about 316%).
         mpv.setOptionString("volume-max", "$LIBMPV_MAX_VOLUME_PERCENT").logIfMpvError("volume-max")
         mpv.setOptionString("vd-lavc-film-grain", "cpu")
@@ -2830,6 +2850,11 @@ internal fun extractMpvUserAgentAndHeaders(
 }
 
 private const val LIBMPV_MAX_VOLUME_PERCENT = 400
+
+/** What is loaded ahead, larger on phones with memory to spare so that Wi-Fi drops go unnoticed. */
+@androidx.annotation.OptIn(UnstableApi::class)
+private fun libmpvForwardCacheBytes(context: Context): Int =
+    (NuvioExoPlayerPerformanceHelper.getSafeNativeMemoryLimitMb(context) / 4).coerceIn(64, 250) * 1024 * 1024
 
 private fun libmpvCacheBytes(): Int =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) 64 * 1024 * 1024 else 32 * 1024 * 1024

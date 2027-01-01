@@ -73,6 +73,7 @@ fun DetailActionButtons(
     playLabel: String = stringResource(Res.string.action_play),
     playEnabled: Boolean = true,
     pinnedAction: DetailSecondaryAction? = null,
+    downloadAction: DetailSecondaryAction? = null,
     secondaryActions: List<DetailSecondaryAction> = emptyList(),
     actionsMenuLabel: String = stringResource(Res.string.details_actions_menu_label),
     isTablet: Boolean = false,
@@ -143,6 +144,31 @@ fun DetailActionButtons(
                         },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            // It steps aside while the menu is open, as both do not fit next to the play button.
+            if (downloadAction != null && menuProgress < 0.99f) {
+                val shown = 1f - menuProgress
+                Spacer(modifier = Modifier.width(12.dp * shown))
+                Box(
+                    modifier = Modifier
+                        .width(iconButtonSize * shown)
+                        .height(iconButtonSize)
+                        .graphicsLayer { clip = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    DetailIconAction(
+                        label = downloadAction.label,
+                        icon = downloadAction.icon,
+                        active = downloadAction.isActive,
+                        progress = shown,
+                        size = iconButtonSize,
+                        onClick = {
+                            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                            downloadAction.onClick()
+                        },
                     )
                 }
             }
@@ -257,6 +283,7 @@ fun DetailActions(
     onWatchedClick: () -> Unit,
     onSaveClick: () -> Unit,
     onSaveLongClick: (() -> Unit)?,
+    downloadAction: DetailSecondaryAction? = null,
 ) {
     val shuffleAction = onShuffleClick?.let { onClick ->
         DetailSecondaryAction(
@@ -270,6 +297,7 @@ fun DetailActions(
         playLabel = if (playEnabled) playLabel else stringResource(Res.string.playback_unavailable),
         playEnabled = playEnabled,
         pinnedAction = shuffleAction?.takeIf { shuffleEnabled },
+        downloadAction = downloadAction,
         secondaryActions = buildList {
             if (!shuffleEnabled) shuffleAction?.let(::add)
             add(
